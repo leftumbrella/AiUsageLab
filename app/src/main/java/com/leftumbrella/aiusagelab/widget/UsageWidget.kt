@@ -1,0 +1,138 @@
+package com.leftumbrella.aiusagelab.widget
+
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.PersistableBundle
+import android.view.View
+import android.widget.RemoteViews
+import com.leftumbrella.aiusagelab.MainActivity
+import com.leftumbrella.aiusagelab.R
+import com.leftumbrella.aiusagelab.UsageApplication
+import com.leftumbrella.aiusagelab.accounts.Account
+import com.leftumbrella.aiusagelab.accounts.Dashboard
+import com.leftumbrella.aiusagelab.ui.formatTime
+import com.leftumbrella.aiusagelab.ui.icon
+import com.leftumbrella.aiusagelab.ui.message
+import com.leftumbrella.aiusagelab.ui.percent
+import com.leftumbrella.aiusagelab.ui.period
+import com.leftumbrella.aiusagelab.ui.resetLabel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+private const val REFRESH = "com.leftumbrella.aiusagelab.REFRESH"
+private const val REFRESH_JOB = 1
+internal const val MANUAL = "manual"
+
+class UsageWidget : AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == REFRESH) update(context, manual = true)
+        else super.onReceive(context, intent)
+    }
+
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        update(context, manual = false)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, manager: AppWidgetManager, id: Int, options: Bundle,
+    ) {
+        update(context, manual = null)
+    }
+
+    // A resize only redraws. Periodic and manual network work may outlive the broadcast.
+    private fun update(context: Context, manual: Boolean?) {
+        val pending = goAsync()
+        val app = context.applicationContext as UsageApplication
+        app.scope.launch(Dispatchers.IO) {
+            try {
+                app.accounts.load()
+                val state = app.accounts.state.value
+                publish(app, state)
+                if (manual == null || state.accounts.isEmpty() || state.accounts.any { it.refreshing }) return@launch
+                val job = JobInfo.Builder(REFRESH_JOB, ComponentName(app, WidgetRefreshJob::class.java))
+                    .setExtras(PersistableBundle().apply { putBoolean(MANUAL, manual) })
+                if (manual) job.setOverrideDeadline(0)
+                else job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                app.getSystemService(JobScheduler::class.java).schedule(job.build())
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    companion object {
+        internal fun publish(context: Context, state: Dashboard) {
+            val manager = AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(ComponentName(context, UsageWidget::class.java))
+            for (id in ids) {
+                val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                manager.updateAppWidget(id, views(context, state, wide = width >= 295))
+            }
+        }
+
+        internal fun views(context: Context, state: Dashboard, wide: Boolean): RemoteViews {
+            val open = Intent(context, MainActivity::class.java).addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+            )
+            val activity = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE)
+            val refresh = Intent(context, UsageWidget::class.java).setAction(REFRESH)
+            val request = PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE)
+            return RemoteViews(context.packageName, R.layout.widget).apply {
+                setOnClickPendingIntent(R.id.widget_title, activity)
+                setOnClickPendingIntent(R.id.widget_empty, activity)
+                setOnClickPendingIntent(R.id.widget_refresh, request)
+                val empty = state.accounts.isEmpty()
+                setViewVisibility(R.id.widget_empty, if (empty) View.VISIBLE else View.GONE)
+                setViewVisibility(R.id.widget_accounts, if (empty) View.GONE else View.VISIBLE)
+                setTextViewText(R.id.widget_empty, context.getString(
+                    if (state.storageError) R.string.widget_error else R.string.widget_open,
+                ))
+                // Always replace the collection, also when the last account was deleted.
+                val rows = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
+                state.accounts.sortedBy { it.platform }.forEachIndexed { index, account ->
+                    rows.addItem(index.toLong(), row(context, account, wide))
+                }
+                setRemoteAdapter(R.id.widget_accounts, rows.build())
+                setPendingIntentTemplate(R.id.widget_accounts, activity)
+            }
+        }
+
+        private fun row(context: Context, account: Account, wide: Boolean) =
+            RemoteViews(context.packageName, R.layout.widget_account).apply {
+                setOnClickFillInIntent(R.id.widget_row, Intent())
+                setImageViewResource(R.id.widget_platform, account.platform.icon)
+                setContentDescription(R.id.widget_platform, account.platform.title)
+                setTextViewText(R.id.widget_name, account.name)
+                val status = when {
+                    account.refreshing -> "刷新中"
+                    account.updatedAt != null -> formatTime(account.updatedAt / 1000)
+                    else -> "尚未同步"
+                }
+                setTextViewText(R.id.widget_updated, status)
+                val error = account.issue?.message?.substringBefore('，')?.takeUnless { account.refreshing }
+                setViewVisibility(R.id.widget_error, if (error == null) View.GONE else View.VISIBLE)
+                setTextViewText(R.id.widget_error, error)
+                removeAllViews(R.id.widget_meters)
+                account.usage?.windows?.forEach { window ->
+                    val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {
+                        setTextViewText(R.id.widget_period, window.period)
+                        setTextViewText(R.id.widget_percent, window.percent)
+                        setProgressBar(R.id.widget_progress, 1000, (window.remainingPercent * 10).toInt(), false)
+                        setTextColor(R.id.widget_percent, context.getColor(
+                            if (window.remainingPercent <= 10) R.color.widget_error else R.color.widget_accent,
+                        ))
+                        setViewVisibility(R.id.widget_reset, if (wide) View.VISIBLE else View.GONE)
+                        setTextViewText(R.id.widget_reset, window.resetLabel())
+                    }
+                    addView(R.id.widget_meters, meter)
+                }
+            }
+    }
+}

@@ -1,5 +1,8 @@
 package com.leftumbrella.aiusagelab.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +33,7 @@ import com.leftumbrella.aiusagelab.accounts.Dashboard
 import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
 import com.leftumbrella.aiusagelab.usage.Session
+import com.leftumbrella.aiusagelab.widget.UsageWidget
 
 private data class EditTarget(val platform: Platform, val account: Account? = null)
 
@@ -59,6 +64,17 @@ internal fun Overview(
                     )
                     Spacer(Modifier.width(10.dp))
                     Text("AiUsageLab", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    val context = LocalContext.current
+                    val widgets = remember(context) { AppWidgetManager.getInstance(context) }
+                    if (remember(widgets) { widgets.isRequestPinAppWidgetSupported }) {
+                        TextButton(onClick = {
+                            val widget = ComponentName(context, UsageWidget::class.java)
+                            if (!widgets.requestPinAppWidget(widget, null, null)) {
+                                Toast.makeText(context, "请从桌面添加小组件", Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("添加小组件") }
+                    }
                 }
                 if (!dashboard.loaded && !dashboard.storageError) {
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
