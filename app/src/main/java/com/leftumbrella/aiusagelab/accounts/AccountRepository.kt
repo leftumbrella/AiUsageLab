@@ -1,0 +1,174 @@
+package com.leftumbrella.aiusagelab.accounts
+
+import com.leftumbrella.aiusagelab.usage.Issue
+import com.leftumbrella.aiusagelab.usage.Platform
+import com.leftumbrella.aiusagelab.usage.Session
+import com.leftumbrella.aiusagelab.usage.Usage
+import com.leftumbrella.aiusagelab.usage.UsageFailure
+import com.leftumbrella.aiusagelab.usage.readUsage
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+@Serializable
+internal data class SavedAccount(
+    val id: String,
+    val name: String,
+    val session: Session,
+    val usage: Usage? = null,
+    val updatedAt: Long? = null,
+    val issue: Issue? = null,
+)
+
+internal interface AccountStorage {
+    fun read(): List<SavedAccount>
+    fun write(accounts: List<SavedAccount>)
+}
+
+// Only this projection is available to Compose and the widget.
+internal data class Account(
+    val id: String,
+    val name: String,
+    val platform: Platform,
+    val googleIndex: Int,
+    val usage: Usage?,
+    val updatedAt: Long?,
+    val issue: Issue?,
+    val refreshing: Boolean,
+)
+
+internal data class Dashboard(
+    val accounts: List<Account> = emptyList(),
+    val loaded: Boolean = false,
+    val storageError: Boolean = false,
+)
+
+internal class AccountRepository(
+    private val storage: AccountStorage,
+    private val fetch: suspend (Session) -> Usage = { readUsage(it) },
+) {
+    private val io = Dispatchers.IO.limitedParallelism(4)
+    private val mutex = Mutex()
+    private val pending = mutableMapOf<String, Session>()
+    private var records = emptyList<SavedAccount>()
+    private val mutableState = MutableStateFlow(Dashboard())
+    val state = mutableState.asStateFlow()
+
+    suspend fun load(): Boolean = withContext(io) {
+        mutex.withLock {
+            if (state.value.loaded) return@withLock true
+            try {
+                records = storage.read()
+                publish()
+                true
+            } catch (_: Exception) {
+                mutableState.value = Dashboard(storageError = true)
+                false
+            }
+        }
+    }
+
+    // Missing credentials on edit mean "rename"; replacing a session must discard the old balance.
+    suspend fun save(id: String?, name: String, replacement: Session?): String? = withContext(io) {
+        mutex.withLock {
+            if (!state.value.loaded || name.isBlank()) return@withLock null
+            val previous = records.find { it.id == id }
+            if (id != null && previous == null) return@withLock null
+            val account = if (replacement == null) {
+                previous?.copy(name = name.trim()) ?: return@withLock null
+            } else {
+                SavedAccount(id ?: UUID.randomUUID().toString(), name.trim(), replacement)
+            }
+            val next = if (id == null) records + account else records.map { if (it.id == id) account else it }
+            if (commit(next)) account.id else null
+        }
+    }
+
+    suspend fun delete(id: String): Boolean = withContext(io) {
+        mutex.withLock { state.value.loaded && commit(records.filterNot { it.id == id }) }
+    }
+
+    suspend fun refreshAll(staleOnly: Boolean = false) = coroutineScope {
+        if (!load()) return@coroutineScope
+        val cutoff = System.currentTimeMillis() - 5 * 60_000L
+        state.value.accounts.forEach { account ->
+            if (!staleOnly || ((account.updatedAt ?: 0L) < cutoff && account.issue != Issue.AUTH)) {
+                launch { refresh(account.id) }
+            }
+        }
+    }
+
+    suspend fun refresh(id: String) = withContext(io) {
+        val session = mutex.withLock {
+            val current = records.find { it.id == id }?.session ?: return@withContext
+            if (pending[id] === current) return@withContext
+            pending[id] = current
+            publish()
+            current
+        }
+        try {
+            val result = try {
+                fetch(session)
+            } catch (error: UsageFailure) {
+                mutex.withLock { updateIfCurrent(id, session) { it.copy(issue = error.issue) } }
+                return@withContext
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                mutex.withLock { updateIfCurrent(id, session) { it.copy(issue = Issue.SERVICE) } }
+                return@withContext
+            }
+            mutex.withLock {
+                updateIfCurrent(id, session) {
+                    it.copy(usage = result, updatedAt = System.currentTimeMillis(), issue = null)
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    if (pending[id] === session) {
+                        pending.remove(id)
+                        publish()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateIfCurrent(id: String, session: Session, update: (SavedAccount) -> SavedAccount) {
+        // Network work happens outside the lock. A removed or rebound account invalidates that response.
+        val current = records.find { it.id == id && it.session === session } ?: return
+        commit(records.map { if (it === current) update(it) else it })
+    }
+
+    private fun commit(next: List<SavedAccount>): Boolean {
+        try {
+            storage.write(next)
+        } catch (_: Exception) {
+            mutableState.value = state.value.copy(storageError = true)
+            return false
+        }
+        records = next
+        publish(storageError = false)
+        return true
+    }
+
+    private fun publish(storageError: Boolean = state.value.loaded && state.value.storageError) {
+        val summaries = records.map {
+            Account(
+                it.id, it.name, it.session.platform, it.session.googleIndex,
+                it.usage, it.updatedAt, it.issue, pending[it.id] === it.session,
+            )
+        }
+        mutableState.value = Dashboard(summaries, loaded = true, storageError = storageError)
+    }
+}
