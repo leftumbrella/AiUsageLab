@@ -5,9 +5,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.leftumbrella.aiusagelab.accounts.FRESHNESS_MS
 import com.leftumbrella.aiusagelab.ui.Overview
 import com.leftumbrella.aiusagelab.ui.UsageTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -16,29 +22,33 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val repository = app.accounts
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    app.scope.launch { repository.refreshAll(staleOnly = true) }.join()
+                    delay(FRESHNESS_MS)
+                }
+            }
+        }
         setContent {
-            val dashboard by app.accounts.state.collectAsStateWithLifecycle()
+            val dashboard by repository.state.collectAsStateWithLifecycle()
             UsageTheme {
                 Overview(
                     dashboard = dashboard,
                     refresh = { id ->
                         app.scope.launch {
-                            if (id == null) app.accounts.refreshAll() else app.accounts.refresh(id)
+                            if (id == null) repository.refreshAll() else repository.refresh(id)
                         }
                     },
                     save = { id, name, session ->
-                        val saved = app.accounts.save(id, name, session)
-                        if (saved != null && session != null) app.scope.launch { app.accounts.refresh(saved) }
+                        val saved = repository.save(id, name, session)
+                        if (saved != null && session != null) app.scope.launch { repository.refresh(saved) }
                         saved != null
                     },
-                    delete = app.accounts::delete,
+                    delete = repository::delete,
                 )
             }
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        app.scope.launch { app.accounts.refreshAll(staleOnly = true) }
     }
 }

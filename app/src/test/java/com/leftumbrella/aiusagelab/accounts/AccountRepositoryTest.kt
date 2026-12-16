@@ -29,6 +29,26 @@ class AccountRepositoryTest {
     private val chat = Session(Platform.CHATGPT, "test")
     private val gemini = Session(Platform.GEMINI, "SID=example", googleIndex = 3)
 
+    @Test fun automaticRefreshSkipsFreshAndSignedOutAccountsUntilExplicitRetry() = runBlocking {
+        var signedOut = true
+        val repo = AccountRepository(storage) {
+            if (signedOut && it.platform == Platform.GEMINI) throw UsageFailure(Issue.AUTH)
+            if (!signedOut && it.platform == Platform.CHATGPT) throw UsageFailure(Issue.NETWORK)
+            usage
+        }
+        repo.load()
+        repo.save(null, "个人", chat)
+        repo.save(null, "团队", gemini)
+        repo.refreshAll(staleOnly = true)
+        val initial = repo.state.value
+        signedOut = false
+        repo.refreshAll(staleOnly = true)
+        assertEquals(initial, repo.state.value)
+        repo.refreshAll()
+        assertEquals(Issue.NETWORK, repo.state.value.accounts.first().issue)
+        assertEquals(usage, repo.state.value.accounts.last().usage)
+    }
+
     @Test fun failuresArePerAccountAndRetainOnlyTheirOwnLastSuccess() = runBlocking {
         var offline = false
         val repo = AccountRepository(storage) {

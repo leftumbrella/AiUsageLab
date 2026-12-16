@@ -19,6 +19,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
+internal const val FRESHNESS_MS = 5 * 60_000L
+
 @Serializable
 internal data class SavedAccount(
     val id: String,
@@ -56,14 +58,15 @@ internal class AccountRepository(
     private val storage: AccountStorage,
     private val fetch: suspend (Session) -> Usage = { readUsage(it) },
 ) {
-    private val io = Dispatchers.IO.limitedParallelism(4)
+    // Slow provider requests must never occupy the queue for local edits or deletion.
+    private val network = Dispatchers.IO.limitedParallelism(4)
     private val mutex = Mutex()
     private val pending = mutableMapOf<String, Session>()
     private var records = emptyList<SavedAccount>()
     private val mutableState = MutableStateFlow(Dashboard())
     val state = mutableState.asStateFlow()
 
-    suspend fun load(): Boolean = withContext(io) {
+    suspend fun load(): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (state.value.loaded) return@withLock true
             try {
@@ -78,7 +81,7 @@ internal class AccountRepository(
     }
 
     // Missing credentials on edit mean "rename"; replacing a session must discard the old balance.
-    suspend fun save(id: String?, name: String, replacement: Session?): String? = withContext(io) {
+    suspend fun save(id: String?, name: String, replacement: Session?): String? = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!state.value.loaded || name.isBlank()) return@withLock null
             val previous = records.find { it.id == id }
@@ -93,21 +96,21 @@ internal class AccountRepository(
         }
     }
 
-    suspend fun delete(id: String): Boolean = withContext(io) {
+    suspend fun delete(id: String): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock { state.value.loaded && commit(records.filterNot { it.id == id }) }
     }
 
     suspend fun refreshAll(staleOnly: Boolean = false) = coroutineScope {
         if (!load()) return@coroutineScope
-        val cutoff = System.currentTimeMillis() - 5 * 60_000L
+        val cutoff = System.currentTimeMillis() - FRESHNESS_MS
         state.value.accounts.forEach { account ->
-            if (!staleOnly || ((account.updatedAt ?: 0L) < cutoff && account.issue != Issue.AUTH)) {
+            if (!staleOnly || ((account.updatedAt ?: 0L) <= cutoff && account.issue != Issue.AUTH)) {
                 launch { refresh(account.id) }
             }
         }
     }
 
-    suspend fun refresh(id: String) = withContext(io) {
+    suspend fun refresh(id: String) = withContext(network) {
         val session = mutex.withLock {
             val current = records.find { it.id == id }?.session ?: return@withContext
             if (pending[id] === current) return@withContext
