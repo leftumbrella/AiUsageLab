@@ -45,6 +45,7 @@ internal data class Account(
     val updatedAt: Long?,
     val issue: Issue?,
     val refreshing: Boolean,
+    val fromCli: Boolean = false,
 )
 
 internal data class Dashboard(
@@ -102,6 +103,23 @@ internal class AccountRepository(
 
     suspend fun delete(id: String): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock { state.value.loaded && commit(records.filterNot { it.id == id }) }
+    }
+
+    // Never match an existing account by name. The CLI may be signed in to a different Google account.
+    suspend fun syncAntigravity(key: String, report: Usage, allowCreate: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!load()) return@withContext false
+        mutex.withLock {
+            val previous = records.find { it.session.platform == Platform.ANTIGRAVITY && it.session.cliKey == key }
+            if (previous == null && !allowCreate) return@withLock false
+            val account = previous ?: run {
+                val name = generateSequence(1) { it + 1 }
+                    .map { if (it == 1) "Antigravity CLI" else "Antigravity CLI $it" }
+                    .first { candidate -> records.none { it.name == candidate } }
+                SavedAccount(UUID.randomUUID().toString(), name, Session(Platform.ANTIGRAVITY, cliKey = key))
+            }
+            val fresh = account.copy(usage = report, updatedAt = System.currentTimeMillis(), issue = null)
+            commit(if (previous == null) records + fresh else records.map { if (it === previous) fresh else it })
+        }
     }
 
     suspend fun refreshAll(staleOnly: Boolean = false) = coroutineScope {
@@ -184,7 +202,7 @@ internal class AccountRepository(
         val summaries = records.map {
             Account(
                 it.id, it.name, it.session.platform, it.session.canRefresh,
-                it.usage, it.updatedAt, it.issue, pending[it.id] === it.session,
+                it.usage, it.updatedAt, it.issue, pending[it.id] === it.session, it.session.cliKey != null,
             )
         }
         mutableState.value = Dashboard(summaries, loaded = true, storageError = storageError)

@@ -42,6 +42,7 @@ class Session(
     val secret: String = "",
     val accountId: String? = null,
     val reportUri: String? = null,
+    val cliKey: String? = null,
 ) {
     val canRefresh: Boolean get() = platform == Platform.CHATGPT || reportUri != null
 }

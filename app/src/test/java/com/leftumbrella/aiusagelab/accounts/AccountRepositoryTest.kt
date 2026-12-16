@@ -30,6 +30,27 @@ class AccountRepositoryTest {
     private val linked = Session(Platform.ANTIGRAVITY, reportUri = "content://test/work")
     private val secondChat = Session(Platform.CHATGPT, "second")
 
+    @Test fun cliSyncUsesIdentityAndDoesNotResurrectRemovedAccounts() = runBlocking {
+        val repo = AccountRepository(storage) { usage }
+        val first = "a".repeat(64)
+        val second = "b".repeat(64)
+        repo.load()
+        repo.save(null, "Antigravity CLI", chat)
+        assertTrue(repo.syncAntigravity(first, usage, allowCreate = true))
+        val id = repo.state.value.accounts.last().id
+        repo.save(id, "自定义别名", null)
+        assertTrue(repo.syncAntigravity(second, usage, allowCreate = true))
+        val latest = Usage(listOf(QuotaWindow(604800, 30.0, null, "Gemini")))
+        assertTrue(repo.syncAntigravity(first, latest, allowCreate = false))
+        val accounts = repo.state.value.accounts
+        assertEquals(3, accounts.size)
+        assertEquals("自定义别名", accounts[1].name)
+        assertEquals(latest, accounts[1].usage)
+        assertEquals(usage, accounts[2].usage)
+        repo.delete(id)
+        assertTrue(!repo.syncAntigravity(first, latest, allowCreate = false))
+    }
+
     @Test fun legacyWebAccountsLoseTheirCookiesAndBalancesWithoutBreakingChatGpt() {
         val accounts = decodeAccounts(
             """[

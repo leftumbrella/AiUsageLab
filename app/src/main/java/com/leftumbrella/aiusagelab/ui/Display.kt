@@ -28,6 +28,7 @@ internal fun Account.status(compact: Boolean = false): String = when {
     refreshing -> "刷新中"
     issue == Issue.LINK_REPORT -> "待关联"
     updatedAt == null -> "尚未同步"
+    fromCli -> "CLI ${updateTime(updatedAt)}"
     platform == Platform.ANTIGRAVITY -> (if (canRefresh) "文件 " else "快照 ") + updateTime(updatedAt)
     compact -> updateTime(updatedAt)
     else -> "${updateTime(updatedAt)} 更新"

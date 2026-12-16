@@ -150,6 +150,7 @@ internal fun AccountEditor(
                             isChat -> "访问令牌"
                             imported?.session?.reportUri != null -> "已选择报告文件"
                             imported != null -> "已读取额度快照"
+                            account?.fromCli == true -> "已关联 Antigravity CLI"
                             account?.canRefresh == true -> "已关联报告文件"
                             account?.usage != null -> "已保存额度快照"
                             else -> "agy usage --json"
@@ -175,7 +176,11 @@ internal fun AccountEditor(
                         }
                     }
                     Text(
-                        if (isChat) "凭据可用于访问账号，请勿分享。" else "刷新时重读关联文件，粘贴仅保存快照。",
+                        when {
+                            isChat -> "凭据可用于访问账号，请勿分享。"
+                            account?.fromCli == true -> "导入其他来源并保存会解除 CLI 关联。"
+                            else -> "刷新时重读关联文件，粘贴仅保存快照。"
+                        },
                         fontSize = 13.sp, color = colors.onSurfaceVariant,
                     )
                 }
