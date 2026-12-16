@@ -190,7 +190,7 @@ private fun AccountRow(account: Account, edit: () -> Unit, refresh: () -> Unit) 
                 Text(account.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 val status = when {
                     account.refreshing -> "正在刷新"
-                    account.updatedAt != null -> "${formatTime(account.updatedAt / 1000)} 更新"
+                    account.updatedAt != null -> "${updateTime(account.updatedAt)} 更新"
                     else -> "尚未同步"
                 }
                 val plan = account.usage?.plan?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }

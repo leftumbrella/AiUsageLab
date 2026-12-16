@@ -17,7 +17,7 @@ import com.leftumbrella.aiusagelab.R
 import com.leftumbrella.aiusagelab.UsageApplication
 import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.accounts.Dashboard
-import com.leftumbrella.aiusagelab.ui.formatTime
+import com.leftumbrella.aiusagelab.ui.updateTime
 import com.leftumbrella.aiusagelab.ui.icon
 import com.leftumbrella.aiusagelab.ui.message
 import com.leftumbrella.aiusagelab.ui.percent
@@ -112,7 +112,7 @@ class UsageWidget : AppWidgetProvider() {
                 setTextViewText(R.id.widget_name, account.name)
                 val status = when {
                     account.refreshing -> "刷新中"
-                    account.updatedAt != null -> formatTime(account.updatedAt / 1000)
+                    account.updatedAt != null -> updateTime(account.updatedAt)
                     else -> "尚未同步"
                 }
                 setTextViewText(R.id.widget_updated, status)

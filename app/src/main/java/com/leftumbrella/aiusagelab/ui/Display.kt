@@ -3,6 +3,7 @@ package com.leftumbrella.aiusagelab.ui
 import com.leftumbrella.aiusagelab.usage.Issue
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -39,12 +40,15 @@ internal val QuotaWindow.percent: String
     }
 
 private val dateTime = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.CHINA)
+private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
 
-internal fun formatTime(epochSeconds: Long): String =
-    Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).format(dateTime)
+internal fun updateTime(epochMillis: Long): String {
+    val local = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+    return local.format(if (local.toLocalDate() == LocalDate.now()) clock else dateTime)
+}
 
 internal fun QuotaWindow.resetLabel(): String = when {
     resetEpochSeconds == null -> ""
     resetEpochSeconds <= System.currentTimeMillis() / 1000 -> "重置后待刷新"
-    else -> "${formatTime(resetEpochSeconds)} 重置"
+    else -> "${Instant.ofEpochSecond(resetEpochSeconds).atZone(ZoneId.systemDefault()).format(dateTime)} 重置"
 }
