@@ -1,0 +1,50 @@
+package com.leftumbrella.aiusagelab.ui
+
+import com.leftumbrella.aiusagelab.usage.Issue
+import com.leftumbrella.aiusagelab.usage.QuotaWindow
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.roundToInt
+
+internal val Issue.message: String
+    get() = when (this) {
+        Issue.AUTH -> "登录已失效或无权限，请更新凭据"
+        Issue.RATE_LIMIT -> "请求过于频繁，请稍后刷新"
+        Issue.NETWORK -> "无法连接，请检查网络"
+        Issue.SERVICE -> "平台暂时不可用"
+        Issue.FORMAT -> "平台返回的数据格式已变化"
+        Issue.NO_QUOTA -> "该账号未返回可用额度"
+    }
+
+internal val QuotaWindow.period: String
+    get() = when (val seconds = durationSeconds) {
+        null -> "当前周期"
+        604_800L -> "每周"
+        else -> when {
+            seconds % 86_400 == 0L -> "${seconds / 86_400} 天"
+            seconds % 3_600 == 0L -> "${seconds / 3_600} 小时"
+            seconds % 60 == 0L -> "${seconds / 60} 分钟"
+            else -> "$seconds 秒"
+        }
+    }
+
+internal val QuotaWindow.percent: String
+    get() = when {
+        remainingPercent == 0.0 -> "0%"
+        remainingPercent < 1 -> "<1%"
+        remainingPercent > 99 && remainingPercent < 100 -> ">99%"
+        else -> "${remainingPercent.roundToInt()}%"
+    }
+
+private val dateTime = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.CHINA)
+
+internal fun formatTime(epochSeconds: Long): String =
+    Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()).format(dateTime)
+
+internal fun QuotaWindow.resetLabel(): String = when {
+    resetEpochSeconds == null -> ""
+    resetEpochSeconds <= System.currentTimeMillis() / 1000 -> "重置后待刷新"
+    else -> "${formatTime(resetEpochSeconds)} 重置"
+}
