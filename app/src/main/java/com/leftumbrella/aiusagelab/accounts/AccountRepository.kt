@@ -20,6 +20,8 @@ import kotlinx.serialization.Serializable
 
 internal const val FRESHNESS_MS = 5 * 60_000L
 
+private val hiddenAntigravityModels = Regex("""\b(?:claude|gpt)\b""", RegexOption.IGNORE_CASE)
+
 @Serializable
 internal data class SavedAccount(
     val id: String,
@@ -200,9 +202,16 @@ internal class AccountRepository(
 
     private fun publish(storageError: Boolean = state.value.loaded && state.value.storageError) {
         val summaries = records.map {
+            // Apply the same display rule to cached reports and new readings in both surfaces.
+            val usage = it.usage
+            val visible = if (it.session.platform == Platform.ANTIGRAVITY && usage != null) {
+                usage.copy(windows = usage.windows.filterNot { window ->
+                    hiddenAntigravityModels.containsMatchIn(window.modelGroup.orEmpty())
+                })
+            } else usage
             Account(
                 it.id, it.name, it.session.platform, it.session.canRefresh,
-                it.usage, it.updatedAt, it.issue, pending[it.id] === it.session, it.session.cliKey != null,
+                visible, it.updatedAt, it.issue, pending[it.id] === it.session, it.session.cliKey != null,
             )
         }
         mutableState.value = Dashboard(

@@ -30,6 +30,22 @@ class AccountRepositoryTest {
     private val linked = Session(Platform.ANTIGRAVITY, reportUri = "content://test/work")
     private val secondChat = Session(Platform.CHATGPT, "second")
 
+    @Test fun dashboardHidesClaudeAndGptOnlyForAntigravityIncludingCachedReports() = runBlocking {
+        val gemini = QuotaWindow(18000, 55.0, null, "Gemini")
+        val gpt = QuotaWindow(604800, 31.0, null, "GPT")
+        val report = Usage(listOf(gemini, gpt, gpt.copy(modelGroup = "Claude / GPT")))
+        storage.write(listOf(
+            SavedAccount("chat", "个人", chat, Usage(listOf(gpt))),
+            SavedAccount("agy", "工作", linked, report),
+        ))
+        val repo = AccountRepository(storage) { report.copy(windows = listOf(gpt.copy(modelGroup = "Claude/GPT"), gemini)) }
+        repo.load()
+        assertEquals(listOf(gpt), repo.state.value.accounts.first().usage?.windows)
+        assertEquals(listOf(gemini), repo.state.value.accounts.last().usage?.windows)
+        repo.refresh("agy")
+        assertEquals(listOf(gemini), repo.state.value.accounts.last().usage?.windows)
+    }
+
     @Test fun cliSyncUsesIdentityAndDoesNotResurrectRemovedAccounts() = runBlocking {
         val repo = AccountRepository(storage) { usage }
         val first = "a".repeat(64)

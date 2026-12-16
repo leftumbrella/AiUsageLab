@@ -9,7 +9,7 @@
 | 平台 | 导入方式 | 额度来源 |
 | --- | --- | --- |
 | ChatGPT | 选择用 ChatGPT 登录 Codex 后生成的 `auth.json`，也可粘贴访问令牌或包含令牌的 JSON | ChatGPT 账号在 Codex 用量接口返回的周期额度。不同套餐和账号返回的周期可能不同 |
-| Antigravity | 电脑通过 ADB 同步，或在平板上关联报告文件、粘贴 JSON | 反重力模型组的剩余额度和重置时间，包括 Gemini、Claude / GPT 及独立模型组 |
+| Antigravity | 电脑通过 ADB 同步，或在平板上关联报告文件、粘贴 JSON | 首页和小组件展示 Gemini 等模型组的剩余额度和重置时间，隐藏 Claude / GPT 分组 |
 
 ## Antigravity
 
