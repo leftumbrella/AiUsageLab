@@ -187,19 +187,11 @@ class UsageWidget : AppWidgetProvider() {
             removeAllViews(R.id.widget_meters)
             for ((window, reset) in meters) {
                 val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {
-                    val period = when {
-                        compact && window.durationSeconds == WEEK -> "周"
-                        compact && window.durationSeconds == FIVE_HOURS -> "5h"
-                        else -> window.period
-                    }
-                    val periodWidth = if (!compact) 36f else if (longReset) 16f else 19f
                     setViewLayoutHeight(R.id.widget_meter, if (compact) 15f else 21f, COMPLEX_UNIT_DIP)
-                    setViewLayoutWidth(R.id.widget_period, periodWidth, COMPLEX_UNIT_DIP)
                     setTextViewTextSize(R.id.widget_percent, COMPLEX_UNIT_SP, if (compact) 11f else 14f)
-                    setTextViewText(R.id.widget_period, period)
                     setTextViewText(R.id.widget_percent, window.balance)
+                    setContentDescription(R.id.widget_percent, "${window.period} ${window.balance}")
                     setTextViewText(R.id.widget_reset, reset)
-                    textColor(R.id.widget_period, window.color)
                     textColor(R.id.widget_percent, if (window.isLow) R.color.widget_error else window.color)
                 }
                 addView(R.id.widget_meters, meter)
