@@ -6,10 +6,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import androidx.core.net.toUri
-import com.leftumbrella.aiusagelab.usage.Issue
-import com.leftumbrella.aiusagelab.usage.Platform
-import com.leftumbrella.aiusagelab.usage.Session
-import com.leftumbrella.aiusagelab.usage.obj
 import com.leftumbrella.aiusagelab.usage.string
 import java.io.File
 import java.security.KeyStore
@@ -19,28 +15,38 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 
-// A Gemini web session cannot establish an Antigravity identity. Keep only the local alias and ID.
-internal fun decodeAccounts(json: String): List<SavedAccount> = Json.parseToJsonElement(json).jsonArray.map {
-    val account = it.jsonObject
-    if (account.obj("session")?.string("platform") == "GEMINI") {
-        SavedAccount(
-            id = requireNotNull(account.string("id")),
-            name = requireNotNull(account.string("name")),
-            session = Session(Platform.ANTIGRAVITY),
-            issue = Issue.LINK_REPORT,
-        )
-    } else Json.decodeFromJsonElement<SavedAccount>(account)
+// Filter old records before decoding. Only CHATGPT sessions contain Codex credentials.
+internal fun decodeAccounts(
+    json: String,
+    migrate: (List<SavedAccount>, Set<String>) -> Unit,
+): List<SavedAccount> {
+    val documents = mutableSetOf<String>()
+    var legacy = false
+    val accounts = Json.parseToJsonElement(json).jsonArray.mapNotNull { element ->
+        val account = element.jsonObject
+        val session = account.getValue("session").jsonObject
+        if ("platform" !in session) return@mapNotNull Json.decodeFromJsonElement<SavedAccount>(account)
+        legacy = true
+        if (session.string("platform") != "CHATGPT") {
+            session.string("reportUri")?.let(documents::add)
+            return@mapNotNull null
+        }
+        val codex = JsonObject(account + ("session" to JsonObject(session - "platform")))
+        Json.decodeFromJsonElement<SavedAccount>(codex)
+    }
+    if (legacy) migrate(accounts, documents)
+    return accounts
 }
 
 /** All access is serialized by AccountRepository. The file contains only IV + authenticated ciphertext. */
 internal class AccountVault(context: Context) : AccountStorage {
     private val file = AtomicFile(File(context.noBackupFilesDir, "accounts.v1"))
     private val resolver = context.contentResolver
-    private var linked = emptySet<String>()
     private val alias = "aiusagelab.accounts.v1"
     private val keyStore by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
 
@@ -65,10 +71,11 @@ internal class AccountVault(context: Context) : AccountStorage {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, checkNotNull(existingKey()), GCMParameterSpec(128, bytes, 0, 12))
         val plaintext = cipher.doFinal(bytes, 12, bytes.size - 12)
-        return decodeAccounts(plaintext.decodeToString()).also { linked = it.documentUris() }
+        return decodeAccounts(plaintext.decodeToString()) { accounts, documents ->
+            write(accounts)
+            documents.forEach(::release)
+        }
     }
-
-    private fun List<SavedAccount>.documentUris() = mapNotNull { it.session.reportUri }.toSet()
 
     private fun release(source: String) {
         // A provider may already have revoked the grant when a document was removed.
@@ -76,22 +83,6 @@ internal class AccountVault(context: Context) : AccountStorage {
     }
 
     override fun write(accounts: List<SavedAccount>) {
-        val next = accounts.documentUris()
-        val added = next - linked
-        try {
-            for (source in added) {
-                resolver.takePersistableUriPermission(source.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            encryptAndWrite(accounts)
-        } catch (error: Exception) {
-            added.forEach(::release)
-            throw error
-        }
-        (linked - next).forEach(::release)
-        linked = next
-    }
-
-    private fun encryptAndWrite(accounts: List<SavedAccount>) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, existingKey() ?: newKey())
         check(cipher.iv.size == 12)

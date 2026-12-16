@@ -23,15 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.leftumbrella.aiusagelab.R
 import com.leftumbrella.aiusagelab.accounts.Account
-import com.leftumbrella.aiusagelab.usage.AccountInput
-import com.leftumbrella.aiusagelab.usage.Antigravity
-import com.leftumbrella.aiusagelab.usage.ChatGpt
-import com.leftumbrella.aiusagelab.usage.Issue
-import com.leftumbrella.aiusagelab.usage.Platform
+import com.leftumbrella.aiusagelab.usage.Codex
 import com.leftumbrella.aiusagelab.usage.Session
-import com.leftumbrella.aiusagelab.usage.UsageFailure
-import com.leftumbrella.aiusagelab.usage.readAntigravityReport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,26 +34,24 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AccountEditor(
-    platform: Platform,
     account: Account?,
     defaultName: String,
-    save: suspend (String?, String, AccountInput?) -> Boolean,
+    save: suspend (String?, String, Session?) -> Boolean,
     delete: suspend (String) -> Boolean,
     dismiss: () -> Unit,
 ) {
-    val isChat = platform == Platform.CHATGPT
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
     val clipboard = LocalClipboard.current
     var name by remember { mutableStateOf(account?.name ?: defaultName) }
     // Never put tokens or file contents in a saved instance state.
-    var imported by remember { mutableStateOf<AccountInput?>(null) }
+    var imported by remember { mutableStateOf<Session?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
 
     // Only read the explicitly requested source, without routing an account session through the IME.
-    fun importSource(read: suspend () -> AccountInput) {
+    fun importSource(read: suspend () -> Session) {
         working = true
         imported = null
         scope.launch {
@@ -67,13 +60,8 @@ internal fun AccountEditor(
                 error = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: UsageFailure) {
-                error = when (failure.issue) {
-                    Issue.REPORT_FILE, Issue.NO_QUOTA -> failure.issue.message
-                    else -> "需要 agy usage --json 生成的额度报告"
-                }
             } catch (_: Exception) {
-                error = if (isChat) "未识别到 ChatGPT 访问令牌" else "无法读取 Antigravity 额度报告"
+                error = "未识别到 Codex 访问令牌"
             } finally {
                 working = false
             }
@@ -85,28 +73,23 @@ internal fun AccountEditor(
         importSource {
             withContext(Dispatchers.IO) {
                 require(uri.scheme == "content")
-                if (isChat) {
-                    val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readNBytes(131_073) }
-                    require(bytes.size <= 131_072)
-                    AccountInput(ChatGpt.session(bytes.decodeToString()))
-                } else {
-                    val report = resolver.readAntigravityReport(uri.toString())
-                    AccountInput(Session(platform, reportUri = uri.toString()), report)
-                }
+                val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readNBytes(131_073) }
+                require(bytes.size <= 131_072)
+                Codex.session(bytes.decodeToString())
             }
         }
     }
 
     fun submit() {
         val replacement = imported
-        if (replacement == null && (account == null || account.issue == Issue.LINK_REPORT)) {
-            error = if (isChat) "请导入 ChatGPT 访问令牌" else "请关联报告文件或粘贴额度 JSON"
+        if (replacement == null && account == null) {
+            error = "请导入 Codex 访问令牌"
             return
         }
         working = true
         scope.launch {
             if (save(account?.id, name, replacement)) dismiss()
-            else error = if (replacement?.session?.reportUri != null) "无法保存文件关联，请重新选择或粘贴 JSON" else "保存失败，请重试"
+            else error = "保存失败，请重试"
             working = false
         }
     }
@@ -133,10 +116,10 @@ internal fun AccountEditor(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(platform.icon), null, tint = platform.accent(), modifier = Modifier.size(27.dp))
+                    Icon(painterResource(R.drawable.ic_chatgpt), null, tint = colors.primary, modifier = Modifier.size(27.dp))
                     Spacer(Modifier.width(12.dp))
                     val operation = if (account == null) "添加" else "编辑"
-                    Text("$operation ${platform.title} 账号", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                    Text("$operation Codex 账号", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedTextField(
                     value = name, onValueChange = { if (it.length <= 48) name = it },
@@ -145,15 +128,9 @@ internal fun AccountEditor(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         when {
-                            isChat && imported != null -> "已读取访问令牌"
-                            isChat && account != null -> "使用已保存的访问令牌"
-                            isChat -> "访问令牌"
-                            imported?.session?.reportUri != null -> "已选择报告文件"
-                            imported != null -> "已读取额度快照"
-                            account?.fromCli == true -> "已关联 Antigravity CLI"
-                            account?.canRefresh == true -> "已关联报告文件"
-                            account?.usage != null -> "已保存额度快照"
-                            else -> "agy usage --json"
+                            imported != null -> "已读取访问令牌"
+                            account != null -> "使用已保存的访问令牌"
+                            else -> "访问令牌"
                         },
                         fontWeight = FontWeight.Medium,
                         color = if (imported != null) colors.primary else colors.onSurface,
@@ -164,23 +141,17 @@ internal fun AccountEditor(
                                 val clip = requireNotNull(clipboard.getClipEntry()).clipData
                                 val text = requireNotNull(clip.getItemAt(0).text).toString()
                                 withContext(Dispatchers.Default) {
-                                    if (isChat) {
-                                        require(text.length <= 131_072)
-                                        AccountInput(ChatGpt.session(text))
-                                    } else AccountInput(Session(platform), Antigravity.parse(text))
+                                    require(text.length <= 131_072)
+                                    Codex.session(text)
                                 }
                             }
-                        }, enabled = !working) { Text(if (isChat) "粘贴" else "粘贴 JSON") }
+                        }, enabled = !working) { Text("粘贴") }
                         TextButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !working) {
-                            Text(if (isChat) "导入 auth.json" else "关联文件")
+                            Text("导入 auth.json")
                         }
                     }
                     Text(
-                        when {
-                            isChat -> "凭据可用于访问账号，请勿分享。"
-                            account?.fromCli == true -> "导入其他来源并保存会解除 CLI 关联。"
-                            else -> "刷新时重读关联文件，粘贴仅保存快照。"
-                        },
+                        "凭据可用于访问账号，请勿分享。",
                         fontSize = 13.sp, color = colors.onSurfaceVariant,
                     )
                 }
@@ -205,7 +176,7 @@ internal fun AccountEditor(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text("删除「${account.name}」？") },
-            text = { Text(if (isChat) "将移除本机保存的凭据和额度记录。" else "将移除本机额度记录，保留原始文件。") },
+            text = { Text("将移除本机保存的凭据和额度记录。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false

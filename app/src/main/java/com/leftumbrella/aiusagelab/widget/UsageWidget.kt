@@ -27,8 +27,6 @@ import com.leftumbrella.aiusagelab.ui.isLow
 import com.leftumbrella.aiusagelab.ui.message
 import com.leftumbrella.aiusagelab.ui.period
 import com.leftumbrella.aiusagelab.ui.status
-import com.leftumbrella.aiusagelab.usage.Issue
-import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -71,10 +69,10 @@ class UsageWidget : AppWidgetProvider() {
                 app.accounts.load()
                 val state = app.accounts.state.value
                 publish(app, state)
-                if (manual == null || state.accounts.none { it.canRefresh && !it.refreshing }) return@launch
+                if (manual == null || state.accounts.all { it.refreshing }) return@launch
                 val job = JobInfo.Builder(REFRESH_JOB, ComponentName(app, WidgetRefreshJob::class.java))
                     .setExtras(PersistableBundle().apply { putBoolean(MANUAL, manual) })
-                if (manual || state.accounts.any { it.platform == Platform.ANTIGRAVITY && it.canRefresh }) {
+                if (manual) {
                     job.setOverrideDeadline(0)
                 } else {
                     job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
@@ -93,7 +91,7 @@ class UsageWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return
             val now = Instant.now().epochSecond
             var nextChange = Long.MAX_VALUE
-            val accounts = state.accounts.sortedBy { it.platform }.map { account ->
+            val accounts = state.accounts.map { account ->
                 val meters = account.usage?.windows.orEmpty().widgetWindows().map { window ->
                     val reset = window.widgetReset(now)
                     reset.nextChange?.let { nextChange = minOf(nextChange, it) }
@@ -143,7 +141,7 @@ class UsageWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_empty, activity)
                 setOnClickPendingIntent(R.id.widget_refresh, request)
                 val empty = state.accounts.isEmpty()
-                visible(R.id.widget_refresh, state.accounts.any { it.canRefresh })
+                visible(R.id.widget_refresh, !empty)
                 visible(R.id.widget_empty, empty)
                 visible(R.id.widget_accounts, !empty)
                 setTextViewText(R.id.widget_empty, context.getString(
@@ -164,7 +162,7 @@ class UsageWidget : AppWidgetProvider() {
             square(R.id.widget_row, if (compact) 112f else 168f)
             square(R.id.widget_dial, if (compact) 52f else 86f)
             square(R.id.widget_inner, if (compact) 38f else 64f)
-            square(R.id.widget_platform, if (compact) 21f else 34f)
+            square(R.id.widget_icon, if (compact) 21f else 34f)
             setViewLayoutWidth(R.id.widget_heading, if (compact) 96f else 146f, COMPLEX_UNIT_DIP)
             setViewLayoutHeight(R.id.widget_heading, if (compact) 23f else 32f, COMPLEX_UNIT_DIP)
             val longReset = meters.any { (_, reset) -> reset.length > 6 }
@@ -172,14 +170,8 @@ class UsageWidget : AppWidgetProvider() {
             setViewLayoutWidth(R.id.widget_meters, meterWidth, COMPLEX_UNIT_DIP)
             setTextViewTextSize(R.id.widget_name, COMPLEX_UNIT_SP, if (compact) 13f else 14f)
             setOnClickFillInIntent(R.id.widget_row, Intent())
-            val (icon, platform) = when (account.platform) {
-                Platform.CHATGPT -> R.drawable.ic_chatgpt to "ChatGPT"
-                Platform.ANTIGRAVITY -> R.drawable.ic_gemini to "Gemini"
-            }
-            setImageViewResource(R.id.widget_platform, icon)
-            setContentDescription(R.id.widget_platform, platform)
             setTextViewText(R.id.widget_name, account.name)
-            val error = account.issue?.takeUnless { it == Issue.LINK_REPORT || account.refreshing }?.message
+            val error = if (account.refreshing) null else account.issue?.message
             val warning = error?.takeIf { meters.isNotEmpty() }?.substringBefore('，')
             val showStatus = !compact || account.refreshing || account.issue != null || meters.isEmpty()
             setInt(R.id.widget_name, "setGravity", if (showStatus) Gravity.START else Gravity.CENTER)
@@ -190,9 +182,8 @@ class UsageWidget : AppWidgetProvider() {
             visible(R.id.widget_error, meters.isEmpty() && error != null)
             setTextViewText(R.id.widget_error, error)
 
-            val rings = meters.mapNotNull { (window, _) -> window.takeIf { it.remainingPercent != null } }
-            ring(R.id.widget_outer, rings.getOrNull(0))
-            ring(R.id.widget_inner, rings.getOrNull(1))
+            ring(R.id.widget_outer, meters.getOrNull(0)?.first)
+            ring(R.id.widget_inner, meters.getOrNull(1)?.first)
             removeAllViews(R.id.widget_meters)
             for ((window, reset) in meters) {
                 val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {

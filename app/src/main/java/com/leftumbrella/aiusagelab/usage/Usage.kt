@@ -8,46 +8,26 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 
 @Serializable
-enum class Platform(val title: String) {
-    CHATGPT("ChatGPT"),
-    ANTIGRAVITY("Antigravity"),
-}
-
-@Serializable
 data class QuotaWindow(
     val durationSeconds: Long?,
-    val remainingPercent: Double?,
+    val remainingPercent: Double,
     val resetEpochSeconds: Long?,
-    val modelGroup: String? = null,
-    val remainingCount: Long? = null,
-    val periodName: String? = null,
 )
 
 @Serializable
-data class Usage(
-    val windows: List<QuotaWindow>,
-    val plan: String? = null,
-    val sourceModifiedAt: Long? = null,
-)
+data class Usage(val windows: List<QuotaWindow>, val plan: String? = null)
 
 @Serializable
-enum class Issue { AUTH, RATE_LIMIT, NETWORK, SERVICE, FORMAT, NO_QUOTA, LINK_REPORT, REPORT_FILE, REPORT_FORMAT }
+enum class Issue { AUTH, RATE_LIMIT, NETWORK, SERVICE, FORMAT, NO_QUOTA }
 
 class UsageFailure(val issue: Issue) : Exception()
 
 // A regular class keeps credentials out of generated toString() methods.
 @Serializable
 class Session(
-    val platform: Platform,
-    val secret: String = "",
+    val secret: String,
     val accountId: String? = null,
-    val reportUri: String? = null,
-    val cliKey: String? = null,
-) {
-    val canRefresh: Boolean get() = platform == Platform.CHATGPT || reportUri != null
-}
-
-internal data class AccountInput(val session: Session, val report: Usage? = null)
+)
 
 internal fun parseBody(text: String) = try {
     Json.parseToJsonElement(text)

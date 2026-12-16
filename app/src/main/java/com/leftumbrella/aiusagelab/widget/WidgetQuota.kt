@@ -10,17 +10,11 @@ internal const val WEEK = 604_800L
 internal const val FIVE_HOURS = 18_000L
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
 
-// One tile represents one account. Never pair quotas from different model groups.
-internal fun List<QuotaWindow>.widgetWindows(): List<QuotaWindow> {
-    val primary = firstOrNull { it.modelGroup.equals("Gemini", ignoreCase = true) }
-        ?: firstOrNull { it.durationSeconds == WEEK || it.durationSeconds == FIVE_HOURS }
-        ?: firstOrNull() ?: return emptyList()
-    val group = filter { it.modelGroup == primary.modelGroup }
-    return listOfNotNull(
-        group.firstOrNull { it.durationSeconds == WEEK },
-        group.firstOrNull { it.durationSeconds == FIVE_HOURS },
-    ).ifEmpty { group.take(2) }
-}
+// The outer ring shows the weekly quota when present.
+internal fun List<QuotaWindow>.widgetWindows(): List<QuotaWindow> = listOfNotNull(
+    firstOrNull { it.durationSeconds == WEEK },
+    firstOrNull { it.durationSeconds == FIVE_HOURS },
+).ifEmpty { take(2) }
 
 internal data class WidgetReset(val label: String, val nextChange: Long? = null)
 

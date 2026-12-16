@@ -6,7 +6,7 @@ import javax.net.ssl.HttpsURLConnection
 
 private const val MAX_BODY = 1024 * 1024
 
-/** Only called with hard-coded provider endpoints. Never follow a redirect with login material. */
+/** Never follow redirects with login material. */
 internal fun getUsage(url: String, headers: Map<String, String>): String {
     val connection = URI.create(url).toURL().openConnection() as HttpsURLConnection
     try {
@@ -16,7 +16,7 @@ internal fun getUsage(url: String, headers: Map<String, String>): String {
             instanceFollowRedirects = false
             useCaches = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "AiUsageLab/0.2 (Android)")
+            setRequestProperty("User-Agent", "AiUsageLab/0.3 (Android)")
             headers.forEach { (key, value) -> setRequestProperty(key, value) }
         }
         when (connection.responseCode) {

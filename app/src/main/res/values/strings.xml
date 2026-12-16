@@ -1,7 +1,8 @@
 <resources>
     <string name="app_name">AiUsageLab</string>
+    <string name="codex">Codex</string>
     <string name="widget_title">剩余额度</string>
-    <string name="widget_description">查看 ChatGPT 和 Antigravity 各账号的剩余额度</string>
+    <string name="widget_description">查看各个 Codex 账号的剩余额度</string>
     <string name="widget_refresh">刷新全部账号</string>
     <string name="widget_open">添加账号</string>
     <string name="widget_error">无法读取账号，点此重试</string>

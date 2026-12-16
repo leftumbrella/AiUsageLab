@@ -41,9 +41,9 @@ class MainActivity : ComponentActivity() {
                             if (id == null) repository.refreshAll() else repository.refresh(id)
                         }
                     },
-                    save = { id, name, input ->
-                        val saved = repository.save(id, name, input?.session, input?.report)
-                        if (saved != null && input != null && input.report == null) {
+                    save = { id, name, session ->
+                        val saved = repository.save(id, name, session)
+                        if (saved != null && session != null) {
                             app.scope.launch { repository.refresh(saved) }
                         }
                         saved != null

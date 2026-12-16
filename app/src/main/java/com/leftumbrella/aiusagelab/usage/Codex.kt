@@ -3,7 +3,7 @@ package com.leftumbrella.aiusagelab.usage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-internal object ChatGpt {
+internal object Codex {
     private const val USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 
     // Keep only the bearer and workspace ID, never the CLI's refresh token or ID token.
@@ -26,7 +26,7 @@ internal object ChatGpt {
         validateHeader(token)
         require(!token.startsWith("sk-") && token.matches(Regex("[A-Za-z0-9._~+/-]+=*")))
         if (workspace != null) require(workspace.matches(Regex("[A-Za-z0-9_-]{1,200}")))
-        return Session(Platform.CHATGPT, token, workspace)
+        return Session(token, workspace)
     }
 
     fun fetch(session: Session): Usage {

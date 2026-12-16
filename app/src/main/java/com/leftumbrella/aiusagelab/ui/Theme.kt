@@ -6,8 +6,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import com.leftumbrella.aiusagelab.R
-import com.leftumbrella.aiusagelab.usage.Platform
 
 private val light = lightColorScheme(
     primary = Color(0xFF006A57),
@@ -45,13 +43,4 @@ private val dark = darkColorScheme(
 @Composable
 internal fun UsageTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light, content = content)
-}
-
-internal val Platform.icon: Int
-    get() = if (this == Platform.CHATGPT) R.drawable.ic_chatgpt else R.drawable.ic_antigravity
-
-@Composable
-internal fun Platform.accent(): Color = when (this) {
-    Platform.CHATGPT -> MaterialTheme.colorScheme.primary
-    Platform.ANTIGRAVITY -> if (isSystemInDarkTheme()) Color(0xFF94B6FF) else Color(0xFF315FCC)
 }
