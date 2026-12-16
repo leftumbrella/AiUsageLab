@@ -24,6 +24,7 @@ import com.leftumbrella.aiusagelab.ui.balance
 import com.leftumbrella.aiusagelab.ui.isLow
 import com.leftumbrella.aiusagelab.ui.period
 import com.leftumbrella.aiusagelab.ui.resetLabel
+import com.leftumbrella.aiusagelab.usage.Issue
 import com.leftumbrella.aiusagelab.usage.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,7 +118,8 @@ class UsageWidget : AppWidgetProvider() {
                 setContentDescription(R.id.widget_platform, account.platform.title)
                 setTextViewText(R.id.widget_name, account.name)
                 setTextViewText(R.id.widget_updated, account.status(compact = true))
-                val error = account.issue?.message?.substringBefore('，')?.takeUnless { account.refreshing }
+                val error = account.issue?.takeUnless { it == Issue.LINK_REPORT || account.refreshing }
+                    ?.message?.substringBefore('，')
                 setViewVisibility(R.id.widget_error, if (error == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_error, error)
                 removeAllViews(R.id.widget_meters)

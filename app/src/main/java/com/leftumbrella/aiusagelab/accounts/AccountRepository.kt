@@ -205,6 +205,10 @@ internal class AccountRepository(
                 it.usage, it.updatedAt, it.issue, pending[it.id] === it.session, it.session.cliKey != null,
             )
         }
-        mutableState.value = Dashboard(summaries, loaded = true, storageError = storageError)
+        mutableState.value = Dashboard(
+            summaries.sortedBy { it.issue == Issue.LINK_REPORT },
+            loaded = true,
+            storageError = storageError,
+        )
     }
 }

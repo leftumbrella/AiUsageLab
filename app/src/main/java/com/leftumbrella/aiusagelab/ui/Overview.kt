@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.leftumbrella.aiusagelab.R
 import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.accounts.Dashboard
+import com.leftumbrella.aiusagelab.usage.Issue
 import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
 import com.leftumbrella.aiusagelab.usage.AccountInput
@@ -198,11 +199,13 @@ private fun AccountRow(account: Account, edit: () -> Unit, refresh: () -> Unit) 
                     else Icon(Icons.Default.Refresh, "刷新${account.name}", tint = colors.onSurfaceVariant)
                 }
             }
-            IconButton(edit) {
+            if (account.issue == Issue.LINK_REPORT) {
+                TextButton(edit) { Text("关联报告") }
+            } else IconButton(edit) {
                 Icon(Icons.Default.Edit, "编辑${account.name}", modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
             }
         }
-        if (!account.refreshing && account.issue != null) {
+        if (!account.refreshing && account.issue != null && account.issue != Issue.LINK_REPORT) {
             Text(account.issue.message, modifier = Modifier.padding(top = 8.dp), color = colors.error, fontSize = 14.sp)
         }
         account.usage?.windows?.groupBy { it.modelGroup }?.forEach { (model, windows) ->
