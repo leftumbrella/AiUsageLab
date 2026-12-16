@@ -4,4 +4,14 @@
         <item name="android:windowBackground">@color/canvas</item>
         <item name="android:windowSplashScreenBackground">@color/canvas</item>
     </style>
+
+    <style name="WidgetMeterLabel">
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMinTextSize">9sp</item>
+        <item name="android:autoSizeMaxTextSize">12sp</item>
+        <item name="android:autoSizeStepGranularity">1sp</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:maxLines">1</item>
+    </style>
 </resources>

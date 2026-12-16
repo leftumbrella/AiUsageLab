@@ -1,9 +1,12 @@
 <resources>
     <color name="canvas">#101416</color>
     <color name="widget_background">#1B2125</color>
+    <color name="widget_tile">#252E33</color>
     <color name="widget_text">#E7EFF0</color>
     <color name="widget_secondary">#B0BDC3</color>
     <color name="widget_accent">#77DFBE</color>
     <color name="widget_error">#FFB4A7</color>
-    <color name="widget_track">#343D42</color>
+    <color name="widget_track">#3E4B51</color>
+    <color name="widget_week">#69DDB5</color>
+    <color name="widget_five_hour">#92B8FF</color>
 </resources>
