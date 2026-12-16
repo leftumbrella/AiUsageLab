@@ -1,7 +1,6 @@
 <resources>
     <color name="canvas">#101416</color>
     <color name="widget_background">#1B2125</color>
-    <color name="widget_tile">#252E33</color>
     <color name="widget_text">#E7EFF0</color>
     <color name="widget_secondary">#B0BDC3</color>
     <color name="widget_accent">#77DFBE</color>

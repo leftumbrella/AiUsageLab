@@ -1,18 +1,17 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_meter"
     android:layout_width="match_parent"
-    android:layout_height="21dp"
+    android:layout_height="16dp"
     android:gravity="center_vertical"
     android:orientation="horizontal">
 
     <TextView
         android:id="@+id/widget_percent"
+        style="@style/WidgetMeterLabel"
         android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+        android:autoSizeMaxTextSize="14sp"
         android:fontFeatureSettings="tnum"
-        android:includeFontPadding="false"
-        android:maxLines="1"
-        android:textSize="14sp"
+        android:gravity="center_vertical"
+        android:maxWidth="42dp"
         android:textStyle="bold" />
 
     <TextView

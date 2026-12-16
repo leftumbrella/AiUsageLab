@@ -13,8 +13,6 @@ import android.os.Bundle
 import android.os.PersistableBundle
 import android.util.SizeF
 import android.util.TypedValue.COMPLEX_UNIT_DIP
-import android.util.TypedValue.COMPLEX_UNIT_SP
-import android.view.Gravity
 import android.view.View
 import android.widget.RemoteViews
 import com.leftumbrella.aiusagelab.MainActivity
@@ -99,22 +97,20 @@ class UsageWidget : AppWidgetProvider() {
                 }
                 account to meters
             }
-            fun layout(compact: Boolean): RemoteViews {
-                val tiles = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
-                accounts.forEachIndexed { index, (account, meters) ->
-                    tiles.addItem(index.toLong(), tile(context, account, meters, compact))
+            val side = context.resources.getDimension(R.dimen.widget_account_size) /
+                context.resources.displayMetrics.density
+            for (id in ids) {
+                val layouts = manager.getAppWidgetOptions(id).widgetSizes().associateWith { host ->
+                    val grid = widgetGrid(host.width, host.height, side, accounts.size)
+                    val tiles = RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1)
+                    accounts.forEachIndexed { index, (account, meters) ->
+                        val lastColumn = (index + 1) % grid.columns == 0
+                        tiles.addItem(index.toLong(), tile(context, account, meters, lastColumn))
+                    }
+                    views(context, state, tiles.build(), host, grid, side)
                 }
-                return views(context, state, tiles.build(), compact)
+                manager.updateAppWidget(id, RemoteViews(layouts))
             }
-
-            // Two standard rows need 48dp for the header, 2 × 168dp, a 10dp gap and 10dp below.
-            val widget = if (accounts.size <= 1) layout(compact = false) else RemoteViews(
-                mapOf(
-                    SizeF(190f, 226f) to layout(compact = true),
-                    SizeF(190f, 404f) to layout(compact = false),
-                ),
-            )
-            manager.updateAppWidget(ids, widget)
 
             // Coalesce countdowns across accounts. Never wake the tablet for a label change.
             val alarms = context.getSystemService(AlarmManager::class.java)
@@ -123,12 +119,24 @@ class UsageWidget : AppWidgetProvider() {
             else alarms.set(AlarmManager.RTC, maxOf(now + 60, nextChange) * 1000, redraw)
         }
 
+        private fun Bundle.widgetSizes(): List<SizeF> {
+            val sizes = getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+            // RemoteViews supports up to 16 sizes. Some hosts only provide orientation bounds.
+            if (!sizes.isNullOrEmpty()) return sizes.take(16)
+            fun size(width: String, height: String) = SizeF(getInt(width).toFloat(), getInt(height).toFloat())
+            return listOf(
+                size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT),
+                size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+            )
+        }
+
         private fun redrawIntent(context: Context) = PendingIntent.getBroadcast(
             context, 0, Intent(context, UsageWidget::class.java).setAction(REDRAW), PendingIntent.FLAG_IMMUTABLE,
         )
 
         private fun views(
-            context: Context, state: Dashboard, tiles: RemoteViews.RemoteCollectionItems, compact: Boolean,
+            context: Context, state: Dashboard, tiles: RemoteViews.RemoteCollectionItems,
+            host: SizeF, grid: WidgetGrid, side: Float,
         ): RemoteViews {
             val open = Intent(context, MainActivity::class.java).addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
@@ -137,45 +145,39 @@ class UsageWidget : AppWidgetProvider() {
             val refresh = Intent(context, UsageWidget::class.java).setAction(REFRESH)
             val request = PendingIntent.getBroadcast(context, 0, refresh, PendingIntent.FLAG_IMMUTABLE)
             return RemoteViews(context.packageName, R.layout.widget).apply {
-                setOnClickPendingIntent(R.id.widget_title, activity)
+                // ColorOS scales a wrap-content widget to fill its desktop slot.
+                setIntDimen(android.R.id.background, "setMinimumWidth", host.width, COMPLEX_UNIT_DIP)
+                setIntDimen(android.R.id.background, "setMinimumHeight", host.height, COMPLEX_UNIT_DIP)
+                setViewLayoutWidth(R.id.widget_grid, grid.columns * side, COMPLEX_UNIT_DIP)
+                setViewLayoutHeight(R.id.widget_grid, grid.rows * side, COMPLEX_UNIT_DIP)
                 setOnClickPendingIntent(R.id.widget_empty, activity)
                 setOnClickPendingIntent(R.id.widget_refresh, request)
                 val empty = state.accounts.isEmpty()
-                visible(R.id.widget_refresh, !empty)
+                visible(R.id.widget_grid, !empty)
                 visible(R.id.widget_empty, empty)
-                visible(R.id.widget_accounts, !empty)
                 setTextViewText(R.id.widget_empty, context.getString(
                     if (state.storageError) R.string.widget_error else R.string.widget_open,
                 ))
-                val inset = if (compact && state.accounts.size <= 4) 34f else 10f
-                setViewLayoutMargin(R.id.widget_accounts, RemoteViews.MARGIN_START, inset, COMPLEX_UNIT_DIP)
-                setViewLayoutMargin(R.id.widget_accounts, RemoteViews.MARGIN_END, inset, COMPLEX_UNIT_DIP)
-                setIntDimen(R.id.widget_accounts, "setColumnWidth", if (compact) 116f else 168f, COMPLEX_UNIT_DIP)
+                setInt(R.id.widget_accounts, "setNumColumns", grid.columns)
                 setRemoteAdapter(R.id.widget_accounts, tiles)
                 setPendingIntentTemplate(R.id.widget_accounts, activity)
             }
         }
 
         private fun tile(
-            context: Context, account: Account, meters: List<Pair<QuotaWindow, String>>, compact: Boolean,
+            context: Context, account: Account, meters: List<Pair<QuotaWindow, String>>, lastColumn: Boolean,
         ) = RemoteViews(context.packageName, R.layout.widget_account).apply {
-            square(R.id.widget_row, if (compact) 112f else 168f)
-            square(R.id.widget_dial, if (compact) 52f else 86f)
-            square(R.id.widget_inner, if (compact) 38f else 64f)
-            square(R.id.widget_icon, if (compact) 21f else 34f)
-            setViewLayoutWidth(R.id.widget_heading, if (compact) 96f else 146f, COMPLEX_UNIT_DIP)
-            setViewLayoutHeight(R.id.widget_heading, if (compact) 23f else 32f, COMPLEX_UNIT_DIP)
-            val longReset = meters.any { (_, reset) -> reset.length > 6 }
-            val meterWidth = if (!compact) 146f else if (longReset) 104f else 98f
-            setViewLayoutWidth(R.id.widget_meters, meterWidth, COMPLEX_UNIT_DIP)
-            setTextViewTextSize(R.id.widget_name, COMPLEX_UNIT_SP, if (compact) 13f else 14f)
+            val dual = meters.size > 1
+            square(R.id.widget_dial, if (dual) 60f else 70f)
+            square(R.id.widget_icon, if (dual) 23f else 28f)
+            // Leave room for the fixed refresh button as rows scroll past it.
+            setViewLayoutMargin(
+                R.id.widget_heading, RemoteViews.MARGIN_END, if (lastColumn) 22f else 0f, COMPLEX_UNIT_DIP,
+            )
             setOnClickFillInIntent(R.id.widget_row, Intent())
             setTextViewText(R.id.widget_name, account.name)
             val error = if (account.refreshing) null else account.issue?.message
             val warning = error?.takeIf { meters.isNotEmpty() }?.substringBefore('，')
-            val showStatus = !compact || account.refreshing || account.issue != null || meters.isEmpty()
-            setInt(R.id.widget_name, "setGravity", if (showStatus) Gravity.START else Gravity.CENTER)
-            visible(R.id.widget_updated, showStatus)
             setTextViewText(R.id.widget_updated, warning ?: account.status(compact = true))
             textColor(R.id.widget_updated, if (warning == null) R.color.widget_secondary else R.color.widget_error)
             visible(R.id.widget_meters, meters.isNotEmpty())
@@ -187,8 +189,6 @@ class UsageWidget : AppWidgetProvider() {
             removeAllViews(R.id.widget_meters)
             for ((window, reset) in meters) {
                 val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {
-                    setViewLayoutHeight(R.id.widget_meter, if (compact) 15f else 21f, COMPLEX_UNIT_DIP)
-                    setTextViewTextSize(R.id.widget_percent, COMPLEX_UNIT_SP, if (compact) 11f else 14f)
                     setTextViewText(R.id.widget_percent, window.balance)
                     setContentDescription(R.id.widget_percent, "${window.period} ${window.balance}")
                     setTextViewText(R.id.widget_reset, reset)

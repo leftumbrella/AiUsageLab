@@ -4,12 +4,16 @@
     android:layout_height="@dimen/widget_account_size"
     android:background="@drawable/widget_tile"
     android:gravity="center"
-    android:orientation="vertical">
+    android:orientation="vertical"
+    android:paddingHorizontal="11dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="6dp">
 
     <LinearLayout
         android:id="@+id/widget_heading"
-        android:layout_width="146dp"
-        android:layout_height="32dp"
+        android:layout_width="match_parent"
+        android:layout_height="24dp"
+        android:layout_gravity="start"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -22,26 +26,29 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="14sp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeMaxTextSize="13sp"
+            android:autoSizeStepGranularity="1sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_updated"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="3dp"
             android:ellipsize="end"
             android:includeFontPadding="false"
             android:maxLines="1"
-            android:maxWidth="76dp"
+            android:maxWidth="40dp"
             android:textColor="@color/widget_secondary"
             android:textSize="11sp" />
     </LinearLayout>
 
     <FrameLayout
         android:id="@+id/widget_dial"
-        android:layout_width="86dp"
-        android:layout_height="86dp">
+        android:layout_width="70dp"
+        android:layout_height="70dp">
 
         <ProgressBar
             android:id="@+id/widget_outer"
@@ -55,8 +62,8 @@
         <ProgressBar
             android:id="@+id/widget_inner"
             style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="45dp"
+            android:layout_height="45dp"
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:indeterminate="false"
@@ -64,8 +71,8 @@
 
         <ImageView
             android:id="@+id/widget_icon"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
             android:layout_gravity="center"
             android:src="@drawable/ic_chatgpt"
             android:contentDescription="@string/codex" />
@@ -73,7 +80,7 @@
 
     <LinearLayout
         android:id="@+id/widget_meters"
-        android:layout_width="146dp"
+        android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center"
         android:orientation="vertical" />

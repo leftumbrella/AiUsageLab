@@ -1,6 +1,8 @@
 package com.leftumbrella.aiusagelab.usage
 
+import com.leftumbrella.aiusagelab.widget.WidgetGrid
 import com.leftumbrella.aiusagelab.widget.WidgetReset
+import com.leftumbrella.aiusagelab.widget.widgetGrid
 import com.leftumbrella.aiusagelab.widget.widgetReset
 import com.leftumbrella.aiusagelab.widget.widgetWindows
 import java.time.Instant
@@ -10,6 +12,14 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UsageTest {
+    @Test fun widgetFitsOnlyWholeAccountTilesAndSkipsUnusedRows() {
+        assertEquals(WidgetGrid(1, 1), widgetGrid(0f, 0f, 128f, 0))
+        assertEquals(WidgetGrid(1, 1), widgetGrid(328f, 294f, 128f, 1))
+        assertEquals(WidgetGrid(1, 2), widgetGrid(255.9f, 256f, 128f, 5))
+        assertEquals(WidgetGrid(2, 1), widgetGrid(256f, 255.9f, 128f, 5))
+        assertEquals(WidgetGrid(2, 2), widgetGrid(328f, 512f, 128f, 3))
+    }
+
     @Test fun widgetPlacesWeeklyQuotaOutsideFiveHourQuota() {
         val weekly = QuotaWindow(604_800, 0.0, null)
         val short = QuotaWindow(18_000, 72.0, null)

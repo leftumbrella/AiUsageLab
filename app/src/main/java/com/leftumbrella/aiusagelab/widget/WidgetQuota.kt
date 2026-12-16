@@ -10,6 +10,15 @@ internal const val WEEK = 604_800L
 internal const val FIVE_HOURS = 18_000L
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
 
+internal data class WidgetGrid(val columns: Int, val rows: Int)
+
+internal fun widgetGrid(width: Float, height: Float, side: Float, accountCount: Int): WidgetGrid {
+    val count = accountCount.coerceAtLeast(1)
+    val columns = (width / side).toInt().coerceIn(1, count)
+    val rows = (height / side).toInt().coerceIn(1, (count + columns - 1) / columns)
+    return WidgetGrid(columns, rows)
+}
+
 // The outer ring shows the weekly quota when present.
 internal fun List<QuotaWindow>.widgetWindows(): List<QuotaWindow> = listOfNotNull(
     firstOrNull { it.durationSeconds == WEEK },
