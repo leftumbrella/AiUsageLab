@@ -1,0 +1,26 @@
+# Android Studio, Kotlin and Gradle local state
+.idea/
+*.iml
+.gradle/
+.kotlin/
+local.properties
+**/build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.hprof
+*.log
+.DS_Store
+Thumbs.db
+
+# Local credentials and signing material
+.env
+.env.*
+*.jks
+*.keystore
+keystore.properties
+auth.json
+oauth_creds.json
+cookies.*

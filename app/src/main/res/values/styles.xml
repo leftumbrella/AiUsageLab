@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.AiUsageLab" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:windowSplashScreenBackground">@color/canvas</item>
+    </style>
+</resources>
