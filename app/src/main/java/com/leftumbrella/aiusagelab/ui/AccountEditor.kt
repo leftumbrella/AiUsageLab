@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.usage.ChatGpt
 import com.leftumbrella.aiusagelab.usage.Gemini
@@ -111,7 +110,7 @@ internal fun AccountEditor(
     val colors = MaterialTheme.colorScheme
     Dialog(
         onDismissRequest = { if (!working) dismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         // These are live sessions. In particular, ColorOS may offer to save a Cookie as a password.
         val host = LocalView.current
