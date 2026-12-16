@@ -1,5 +1,6 @@
 package com.leftumbrella.aiusagelab.ui
 
+import android.view.View
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -13,11 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAutofillManager
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -45,34 +48,43 @@ internal fun AccountEditor(
     val isChat = platform == Platform.CHATGPT
     val scope = rememberCoroutineScope()
     val resolver = LocalContext.current.contentResolver
+    val clipboard = LocalClipboard.current
     var name by remember { mutableStateOf(account?.name ?: defaultName) }
     var index by remember { mutableStateOf((account?.googleIndex ?: 0).toString()) }
     // Never put tokens or file contents in a saved instance state.
-    var credential by remember { mutableStateOf("") }
     var imported by remember { mutableStateOf<Session?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf(false) }
 
-    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    // Only read the explicitly requested source, without routing an account session through the IME.
+    fun importSession(read: suspend () -> String) {
         working = true
+        imported = null
         scope.launch {
             try {
-                imported = withContext(Dispatchers.IO) {
-                    require(uri.scheme == "content")
-                    val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readNBytes(131_073) }
-                    require(bytes.size <= 131_072)
-                    ChatGpt.session(bytes.decodeToString())
-                }
-                credential = ""
+                val input = read()
+                require(input.length <= 131_072)
+                imported = if (isChat) ChatGpt.session(input) else Gemini.session(input, 0)
                 error = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = "无法读取访问令牌，请选择已登录 ChatGPT 的 auth.json"
+                error = if (isChat) "未识别到 ChatGPT 访问令牌" else "未识别到 Gemini 会话 Cookie"
             } finally {
                 working = false
+            }
+        }
+    }
+
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importSession {
+            withContext(Dispatchers.IO) {
+                require(uri.scheme == "content")
+                val bytes = requireNotNull(resolver.openInputStream(uri)).use { it.readNBytes(131_073) }
+                require(bytes.size <= 131_072)
+                bytes.decodeToString()
             }
         }
     }
@@ -83,17 +95,12 @@ internal fun AccountEditor(
             error = "请输入 0 至 9 的账号序号"
             return
         }
-        val replacement = try {
-            when {
-                imported != null -> imported
-                credential.isBlank() && account != null && slot == account.googleIndex -> null
-                isChat -> ChatGpt.session(credential)
-                else -> Gemini.session(credential, slot)
-            }
-        } catch (_: IllegalArgumentException) {
-            error = if (isChat) "需要 ChatGPT 访问令牌或 auth.json" else "请输入对应账号的完整 Cookie"
+        val session = imported
+        if (session == null && (account == null || slot != account.googleIndex)) {
+            error = if (isChat) "请导入 ChatGPT 访问令牌" else "请导入对应账号的 Cookie"
             return
         }
+        val replacement = if (isChat) session else session?.let { Gemini.session(it.secret, slot) }
         working = true
         scope.launch {
             if (save(account?.id, name, replacement)) dismiss() else error = "保存失败，请重试"
@@ -106,6 +113,14 @@ internal fun AccountEditor(
         onDismissRequest = { if (!working) dismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, securePolicy = SecureFlagPolicy.SecureOn),
     ) {
+        // These are live sessions. In particular, ColorOS may offer to save a Cookie as a password.
+        val host = LocalView.current
+        val autofill = LocalAutofillManager.current
+        DisposableEffect(host, autofill) {
+            host.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+            host.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+            onDispose { autofill?.cancel() }
+        }
         Surface(
             Modifier.imePadding().padding(16.dp).widthIn(max = 492.dp).fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
@@ -133,27 +148,32 @@ internal fun AccountEditor(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Column {
-                    if (imported == null) {
-                        OutlinedTextField(
-                            value = credential, onValueChange = { credential = it; error = null },
-                            singleLine = true,
-                            label = { Text(if (isChat) "访问令牌" else "Gemini 会话 Cookie") },
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            supportingText = if (account != null) {
-                                { Text("留空沿用原凭据") }
-                            } else null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        Text("已读取访问令牌", color = colors.primary)
-                    }
-                    if (isChat) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val kind = if (isChat) "访问令牌" else "会话 Cookie"
+                    val usingSaved = account != null && index.toIntOrNull() == account.googleIndex
+                    Text(
+                        when {
+                            imported != null -> "已读取$kind"
+                            usingSaved -> "使用已保存的$kind"
+                            else -> kind
+                        },
+                        fontWeight = FontWeight.Medium,
+                        color = if (imported != null) colors.primary else colors.onSurface,
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            importSession {
+                                val clip = requireNotNull(clipboard.getClipEntry()).clipData
+                                requireNotNull(clip.getItemAt(0).text).toString()
+                            }
+                        }, enabled = !working) { Text("粘贴") }
                         TextButton(onClick = { filePicker.launch(arrayOf("*/*")) }, enabled = !working) {
-                            Text(if (imported == null) "从 auth.json 导入" else "重新选择文件")
+                            Text(if (isChat) "导入 auth.json" else "导入 Cookie 文件")
                         }
                     }
+                    Text(
+                        "凭据可用于访问账号，请勿分享。", fontSize = 13.sp, color = colors.onSurfaceVariant,
+                    )
                 }
                 error?.let { Text(it, color = colors.error, fontSize = 14.sp) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
