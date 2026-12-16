@@ -10,6 +10,7 @@ import kotlinx.serialization.json.longOrNull
 @Serializable
 enum class Platform(val title: String) {
     CHATGPT("ChatGPT"),
+    GEMINI("Gemini"),
 }
 
 @Serializable
@@ -33,10 +34,12 @@ class Session(
     val platform: Platform,
     val secret: String,
     val accountId: String? = null,
+    val googleIndex: Int = 0,
 )
 
 fun readUsage(session: Session): Usage = when (session.platform) {
     Platform.CHATGPT -> ChatGpt.fetch(session)
+    Platform.GEMINI -> Gemini.fetch(session)
 }
 
 internal fun parseBody(text: String) = try {
