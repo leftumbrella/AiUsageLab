@@ -1,6 +1,6 @@
 # Open source acknowledgements
 
-The ChatGPT and Gemini integrations in AiUsageLab adapt the quota request and response handling described in [CodexBar](https://github.com/steipete/CodexBar/tree/1a9a8cba8b445d351b10a263bbe7317e8b0cd486). The following notice applies to CodexBar.
+The ChatGPT integration and Antigravity CLI report parser in AiUsageLab reference the quota handling described in [CodexBar](https://github.com/steipete/CodexBar/tree/1a9a8cba8b445d351b10a263bbe7317e8b0cd486). The following notice applies to CodexBar.
 
 MIT License
 
@@ -24,7 +24,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The OpenAI and Gemini vector paths are adapted from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg). The respective brands retain their trademarks.
+The OpenAI and Antigravity vector paths are adapted from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg). The respective brands retain their trademarks.
 
 MIT License
 

@@ -24,3 +24,4 @@ keystore.properties
 auth.json
 oauth_creds.json
 cookies.*
+antigravity-usage*.json

@@ -5,7 +5,6 @@ import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.Session
 import com.leftumbrella.aiusagelab.usage.Usage
 import com.leftumbrella.aiusagelab.usage.UsageFailure
-import com.leftumbrella.aiusagelab.usage.readUsage
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +40,7 @@ internal data class Account(
     val id: String,
     val name: String,
     val platform: Platform,
-    val googleIndex: Int,
+    val canRefresh: Boolean,
     val usage: Usage?,
     val updatedAt: Long?,
     val issue: Issue?,
@@ -56,7 +55,7 @@ internal data class Dashboard(
 
 internal class AccountRepository(
     private val storage: AccountStorage,
-    private val fetch: suspend (Session) -> Usage = { readUsage(it) },
+    private val fetch: suspend (Session) -> Usage,
 ) {
     // Slow provider requests must never occupy the queue for local edits or deletion.
     private val network = Dispatchers.IO.limitedParallelism(4)
@@ -81,7 +80,9 @@ internal class AccountRepository(
     }
 
     // Missing credentials on edit mean "rename"; replacing a session must discard the old balance.
-    suspend fun save(id: String?, name: String, replacement: Session?): String? = withContext(Dispatchers.IO) {
+    suspend fun save(
+        id: String?, name: String, replacement: Session?, report: Usage? = null,
+    ): String? = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (!state.value.loaded || name.isBlank()) return@withLock null
             val previous = records.find { it.id == id }
@@ -89,7 +90,10 @@ internal class AccountRepository(
             val account = if (replacement == null) {
                 previous?.copy(name = name.trim()) ?: return@withLock null
             } else {
-                SavedAccount(id ?: UUID.randomUUID().toString(), name.trim(), replacement)
+                if (previous != null && previous.session.platform != replacement.platform) return@withLock null
+                if (replacement.platform == Platform.ANTIGRAVITY && report == null) return@withLock null
+                val observed = report?.let { it.sourceModifiedAt ?: System.currentTimeMillis() }
+                SavedAccount(id ?: UUID.randomUUID().toString(), name.trim(), replacement, report, observed)
             }
             val next = if (id == null) records + account else records.map { if (it.id == id) account else it }
             if (commit(next)) account.id else null
@@ -104,7 +108,10 @@ internal class AccountRepository(
         if (!load()) return@coroutineScope
         val cutoff = System.currentTimeMillis() - FRESHNESS_MS
         state.value.accounts.forEach { account ->
-            if (!staleOnly || ((account.updatedAt ?: 0L) <= cutoff && account.issue != Issue.AUTH)) {
+            if (!account.canRefresh) return@forEach
+            if (!staleOnly || account.platform == Platform.ANTIGRAVITY ||
+                ((account.updatedAt ?: 0L) <= cutoff && account.issue != Issue.AUTH)
+            ) {
                 launch { refresh(account.id) }
             }
         }
@@ -113,7 +120,7 @@ internal class AccountRepository(
     suspend fun refresh(id: String) = withContext(network) {
         val session = mutex.withLock {
             val current = records.find { it.id == id }?.session ?: return@withContext
-            if (pending[id] === current) return@withContext
+            if (!current.canRefresh || pending[id] === current) return@withContext
             pending[id] = current
             publish()
             current
@@ -132,7 +139,14 @@ internal class AccountRepository(
             }
             mutex.withLock {
                 updateIfCurrent(id, session) {
-                    it.copy(usage = result, updatedAt = System.currentTimeMillis(), issue = null)
+                    // Reading the same file again is not a new observation.
+                    val observed = when {
+                        session.platform == Platform.CHATGPT -> System.currentTimeMillis()
+                        result.sourceModifiedAt != null -> result.sourceModifiedAt
+                        result == it.usage -> it.updatedAt
+                        else -> System.currentTimeMillis()
+                    }
+                    it.copy(usage = result, updatedAt = observed, issue = null)
                 }
             }
         } finally {
@@ -150,7 +164,8 @@ internal class AccountRepository(
     private fun updateIfCurrent(id: String, session: Session, update: (SavedAccount) -> SavedAccount) {
         // Network work happens outside the lock. A removed or rebound account invalidates that response.
         val current = records.find { it.id == id && it.session === session } ?: return
-        commit(records.map { if (it === current) update(it) else it })
+        val changed = update(current)
+        if (changed != current) commit(records.map { if (it === current) changed else it })
     }
 
     private fun commit(next: List<SavedAccount>): Boolean {
@@ -168,7 +183,7 @@ internal class AccountRepository(
     private fun publish(storageError: Boolean = state.value.loaded && state.value.storageError) {
         val summaries = records.map {
             Account(
-                it.id, it.name, it.session.platform, it.session.googleIndex,
+                it.id, it.name, it.session.platform, it.session.canRefresh,
                 it.usage, it.updatedAt, it.issue, pending[it.id] === it.session,
             )
         }

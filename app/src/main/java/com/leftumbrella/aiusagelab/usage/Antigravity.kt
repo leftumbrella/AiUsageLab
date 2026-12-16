@@ -36,11 +36,13 @@ internal object Antigravity {
             buckets.filterIsInstance<JsonObject>().mapNotNull { it.window(label) }.sortedBy { it.durationSeconds }
         }
         if (windows.isEmpty()) throw UsageFailure(Issue.NO_QUOTA)
+        // Imported content must also fit in a RemoteViews transaction.
+        if (windows.size > 64) throw UsageFailure(Issue.REPORT_FORMAT)
         return Usage(windows)
     }
 
     private fun JsonObject.label() =
-        (string("name") ?: string("displayName") ?: string("display_name"))?.trim()?.takeIf { it.isNotEmpty() }
+        (string("name") ?: string("displayName") ?: string("display_name"))?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
 
     private fun JsonObject.window(group: String): QuotaWindow? {
         if ((get("disabled") as? JsonPrimitive)?.booleanOrNull == true) return null

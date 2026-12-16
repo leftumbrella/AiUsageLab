@@ -32,7 +32,7 @@ import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.accounts.Dashboard
 import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
-import com.leftumbrella.aiusagelab.usage.Session
+import com.leftumbrella.aiusagelab.usage.AccountInput
 import com.leftumbrella.aiusagelab.widget.UsageWidget
 
 private data class EditTarget(val platform: Platform, val account: Account? = null)
@@ -41,7 +41,7 @@ private data class EditTarget(val platform: Platform, val account: Account? = nu
 internal fun Overview(
     dashboard: Dashboard,
     refresh: (String?) -> Unit,
-    save: suspend (String?, String, Session?) -> Boolean,
+    save: suspend (String?, String, AccountInput?) -> Boolean,
     delete: suspend (String) -> Boolean,
 ) {
     var editor by remember { mutableStateOf<EditTarget?>(null) }
@@ -92,7 +92,7 @@ internal fun Overview(
                         if (accounts.isEmpty()) "添加账号" else "剩余额度",
                         modifier = Modifier.weight(1f), fontSize = 31.sp, fontWeight = FontWeight.Bold,
                     )
-                    if (accounts.isNotEmpty()) {
+                    if (accounts.any { it.canRefresh }) {
                         TextButton(
                             onClick = { refresh(null) }, enabled = accounts.none { it.refreshing },
                         ) {
@@ -161,7 +161,7 @@ private fun ProviderGroup(
                         when {
                             !empty -> "${accounts.size} 个账号"
                             platform == Platform.CHATGPT -> "访问令牌或 auth.json"
-                            else -> "Google 会话 Cookie"
+                            else -> "反重力额度报告"
                         },
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -188,17 +188,15 @@ private fun AccountRow(account: Account, edit: () -> Unit, refresh: () -> Unit) 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(account.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                val status = when {
-                    account.refreshing -> "正在刷新"
-                    account.updatedAt != null -> "${updateTime(account.updatedAt)} 更新"
-                    else -> "尚未同步"
-                }
+                val status = account.status()
                 val plan = account.usage?.plan?.takeIf { it.isNotBlank() }?.replaceFirstChar { it.uppercase() }
                 Text(listOfNotNull(plan, status).joinToString("  ·  "), color = colors.onSurfaceVariant, fontSize = 13.sp)
             }
-            IconButton(refresh, enabled = !account.refreshing) {
-                if (account.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                else Icon(Icons.Default.Refresh, "刷新${account.name}", tint = colors.onSurfaceVariant)
+            if (account.canRefresh) {
+                IconButton(refresh, enabled = !account.refreshing) {
+                    if (account.refreshing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Default.Refresh, "刷新${account.name}", tint = colors.onSurfaceVariant)
+                }
             }
             IconButton(edit) {
                 Icon(Icons.Default.Edit, "编辑${account.name}", modifier = Modifier.size(20.dp), tint = colors.onSurfaceVariant)
@@ -207,8 +205,11 @@ private fun AccountRow(account: Account, edit: () -> Unit, refresh: () -> Unit) 
         if (!account.refreshing && account.issue != null) {
             Text(account.issue.message, modifier = Modifier.padding(top = 8.dp), color = colors.error, fontSize = 14.sp)
         }
-        account.usage?.windows?.forEach { window ->
-            QuotaMeter(window, account.platform.accent())
+        account.usage?.windows?.groupBy { it.modelGroup }?.forEach { (model, windows) ->
+            if (model != null) {
+                Text(model, Modifier.padding(top = 16.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+            windows.forEach { QuotaMeter(it, account.platform.accent()) }
         }
     }
 }

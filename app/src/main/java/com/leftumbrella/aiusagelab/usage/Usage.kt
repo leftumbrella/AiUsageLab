@@ -10,7 +10,7 @@ import kotlinx.serialization.json.longOrNull
 @Serializable
 enum class Platform(val title: String) {
     CHATGPT("ChatGPT"),
-    GEMINI("Gemini"),
+    ANTIGRAVITY("Antigravity"),
 }
 
 @Serializable
@@ -24,10 +24,14 @@ data class QuotaWindow(
 )
 
 @Serializable
-data class Usage(val windows: List<QuotaWindow>, val plan: String? = null)
+data class Usage(
+    val windows: List<QuotaWindow>,
+    val plan: String? = null,
+    val sourceModifiedAt: Long? = null,
+)
 
 @Serializable
-enum class Issue { AUTH, RATE_LIMIT, NETWORK, SERVICE, FORMAT, NO_QUOTA }
+enum class Issue { AUTH, RATE_LIMIT, NETWORK, SERVICE, FORMAT, NO_QUOTA, LINK_REPORT, REPORT_FILE, REPORT_FORMAT }
 
 class UsageFailure(val issue: Issue) : Exception()
 
@@ -35,15 +39,14 @@ class UsageFailure(val issue: Issue) : Exception()
 @Serializable
 class Session(
     val platform: Platform,
-    val secret: String,
+    val secret: String = "",
     val accountId: String? = null,
-    val googleIndex: Int = 0,
-)
-
-fun readUsage(session: Session): Usage = when (session.platform) {
-    Platform.CHATGPT -> ChatGpt.fetch(session)
-    Platform.GEMINI -> Gemini.fetch(session)
+    val reportUri: String? = null,
+) {
+    val canRefresh: Boolean get() = platform == Platform.CHATGPT || reportUri != null
 }
+
+internal data class AccountInput(val session: Session, val report: Usage? = null)
 
 internal fun parseBody(text: String) = try {
     Json.parseToJsonElement(text)

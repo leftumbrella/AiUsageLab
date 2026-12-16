@@ -16,7 +16,7 @@ internal fun getUsage(url: String, headers: Map<String, String>): String {
             instanceFollowRedirects = false
             useCaches = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "AiUsageLab/0.1 (Android)")
+            setRequestProperty("User-Agent", "AiUsageLab/0.2 (Android)")
             headers.forEach { (key, value) -> setRequestProperty(key, value) }
         }
         when (connection.responseCode) {

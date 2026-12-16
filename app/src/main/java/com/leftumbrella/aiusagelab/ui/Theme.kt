@@ -48,10 +48,10 @@ internal fun UsageTheme(content: @Composable () -> Unit) {
 }
 
 internal val Platform.icon: Int
-    get() = if (this == Platform.CHATGPT) R.drawable.ic_chatgpt else R.drawable.ic_gemini
+    get() = if (this == Platform.CHATGPT) R.drawable.ic_chatgpt else R.drawable.ic_antigravity
 
 @Composable
 internal fun Platform.accent(): Color = when (this) {
     Platform.CHATGPT -> MaterialTheme.colorScheme.primary
-    Platform.GEMINI -> if (isSystemInDarkTheme()) Color(0xFF94B6FF) else Color(0xFF315FCC)
+    Platform.ANTIGRAVITY -> if (isSystemInDarkTheme()) Color(0xFF94B6FF) else Color(0xFF315FCC)
 }

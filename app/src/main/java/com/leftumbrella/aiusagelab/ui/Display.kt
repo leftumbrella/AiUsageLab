@@ -1,6 +1,8 @@
 package com.leftumbrella.aiusagelab.ui
 
+import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.usage.Issue
+import com.leftumbrella.aiusagelab.usage.Platform
 import com.leftumbrella.aiusagelab.usage.QuotaWindow
 import java.time.Instant
 import java.time.LocalDate
@@ -17,7 +19,19 @@ internal val Issue.message: String
         Issue.SERVICE -> "平台暂时不可用"
         Issue.FORMAT -> "平台返回的数据格式已变化"
         Issue.NO_QUOTA -> "该账号未返回可用额度"
+        Issue.LINK_REPORT -> "请编辑账号，关联反重力额度报告"
+        Issue.REPORT_FILE -> "无法读取报告，请重新关联文件"
+        Issue.REPORT_FORMAT -> "报告无效，请重新导出额度"
     }
+
+internal fun Account.status(compact: Boolean = false): String = when {
+    refreshing -> "刷新中"
+    issue == Issue.LINK_REPORT -> "待关联"
+    updatedAt == null -> "尚未同步"
+    platform == Platform.ANTIGRAVITY -> (if (canRefresh) "文件 " else "快照 ") + updateTime(updatedAt)
+    compact -> updateTime(updatedAt)
+    else -> "${updateTime(updatedAt)} 更新"
+}
 
 internal val QuotaWindow.period: String
     get() = when (val seconds = durationSeconds) {

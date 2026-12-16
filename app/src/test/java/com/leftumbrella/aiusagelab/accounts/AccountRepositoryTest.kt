@@ -27,18 +27,62 @@ class AccountRepositoryTest {
     }
     private val usage = Usage(listOf(QuotaWindow(18_000, 47.0, null)))
     private val chat = Session(Platform.CHATGPT, "test")
-    private val gemini = Session(Platform.GEMINI, "SID=example", googleIndex = 3)
+    private val linked = Session(Platform.ANTIGRAVITY, reportUri = "content://test/work")
+    private val secondChat = Session(Platform.CHATGPT, "second")
+
+    @Test fun legacyWebAccountsLoseTheirCookiesAndBalancesWithoutBreakingChatGpt() {
+        val accounts = decodeAccounts(
+            """[
+                {"id":"a","name":"个人","session":{"platform":"CHATGPT","secret":"test","accountId":"team"}},
+                {"id":"b","name":"工作","session":{"platform":"GEMINI","secret":"SID=old","googleIndex":2},
+                 "usage":{"windows":[{"remainingPercent":54,"durationSeconds":18000,"resetEpochSeconds":null}]},
+                 "updatedAt":123}
+            ]""",
+        )
+        assertEquals("team", accounts.first().session.accountId)
+        val legacy = accounts.last()
+        assertEquals("工作", legacy.name)
+        assertEquals(Platform.ANTIGRAVITY, legacy.session.platform)
+        assertEquals(Issue.LINK_REPORT, legacy.issue)
+        assertNull(legacy.usage)
+        assertNull(legacy.updatedAt)
+        assertTrue(!Json.encodeToString(accounts).contains("SID=old"))
+    }
+
+    @Test fun snapshotsStayStaticAndLinkedReportsKeepTheirSourceTime() = runBlocking {
+        var reads = 0
+        val imported = usage.copy(sourceModifiedAt = 71L)
+        val next = Usage(listOf(QuotaWindow(604800, 24.0, null, "Gemini")), sourceModifiedAt = 95L)
+        val repo = AccountRepository(storage) {
+            reads++
+            if (reads == 3) throw UsageFailure(Issue.REPORT_FILE)
+            next
+        }
+        repo.load()
+        repo.save(null, "快照", Session(Platform.ANTIGRAVITY), usage)
+        repo.save(null, "同步", linked, imported)
+        val initial = repo.state.value.accounts
+        repo.refreshAll(staleOnly = true)
+        repo.refreshAll()
+        assertEquals(2, reads)
+        assertEquals(initial.first(), repo.state.value.accounts.first())
+        val synced = repo.state.value.accounts.last()
+        assertEquals(next, synced.usage)
+        assertEquals(95L, synced.updatedAt)
+        repo.refreshAll()
+        assertEquals(synced.copy(issue = Issue.REPORT_FILE), repo.state.value.accounts.last())
+    }
 
     @Test fun automaticRefreshSkipsFreshAndSignedOutAccountsUntilExplicitRetry() = runBlocking {
         var signedOut = true
         val repo = AccountRepository(storage) {
-            if (signedOut && it.platform == Platform.GEMINI) throw UsageFailure(Issue.AUTH)
-            if (!signedOut && it.platform == Platform.CHATGPT) throw UsageFailure(Issue.NETWORK)
+            if (signedOut && it.secret == "second") throw UsageFailure(Issue.AUTH)
+            if (!signedOut && it.secret == "test") throw UsageFailure(Issue.NETWORK)
             usage
         }
         repo.load()
         repo.save(null, "个人", chat)
-        repo.save(null, "团队", gemini)
+        repo.save(null, "团队", secondChat)
         repo.refreshAll(staleOnly = true)
         val initial = repo.state.value
         signedOut = false
@@ -52,12 +96,12 @@ class AccountRepositoryTest {
     @Test fun failuresArePerAccountAndRetainOnlyTheirOwnLastSuccess() = runBlocking {
         var offline = false
         val repo = AccountRepository(storage) {
-            if (offline || it.platform == Platform.GEMINI) throw UsageFailure(Issue.NETWORK)
+            if (offline || it.secret == "second") throw UsageFailure(Issue.NETWORK)
             usage
         }
         repo.load()
         repo.save(null, "个人", chat)
-        repo.save(null, "个人", gemini)
+        repo.save(null, "个人", secondChat)
         repo.refreshAll()
         val before = repo.state.value.accounts
         assertEquals(usage, before.first().usage)
@@ -65,10 +109,10 @@ class AccountRepositoryTest {
         assertEquals(Issue.NETWORK, before.last().issue)
         offline = true
         repo.refreshAll()
-        val restored = AccountRepository(storage)
+        val restored = AccountRepository(storage) { usage }
         assertTrue(restored.load())
         assertEquals(before.first().copy(issue = Issue.NETWORK), restored.state.value.accounts.first())
-        assertEquals(3, restored.state.value.accounts.last().googleIndex)
+        assertNull(restored.state.value.accounts.last().usage)
     }
 
     @Test fun lateResponsesCannotOverwriteReplacementOrRestoreDeletedAccount() = runBlocking {
@@ -84,7 +128,7 @@ class AccountRepositoryTest {
             }
             repo.load()
             val id = checkNotNull(repo.save(null, "A", chat))
-            val second = checkNotNull(repo.save(null, "C", gemini))
+            val second = checkNotNull(repo.save(null, "C", linked, usage))
             val old = launch { repo.refreshAll() }
             started.await()
             secondStarted.await()

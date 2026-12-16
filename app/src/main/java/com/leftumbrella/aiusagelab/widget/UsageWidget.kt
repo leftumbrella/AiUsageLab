@@ -17,13 +17,14 @@ import com.leftumbrella.aiusagelab.R
 import com.leftumbrella.aiusagelab.UsageApplication
 import com.leftumbrella.aiusagelab.accounts.Account
 import com.leftumbrella.aiusagelab.accounts.Dashboard
-import com.leftumbrella.aiusagelab.ui.updateTime
+import com.leftumbrella.aiusagelab.ui.status
 import com.leftumbrella.aiusagelab.ui.icon
 import com.leftumbrella.aiusagelab.ui.message
 import com.leftumbrella.aiusagelab.ui.balance
 import com.leftumbrella.aiusagelab.ui.isLow
 import com.leftumbrella.aiusagelab.ui.period
 import com.leftumbrella.aiusagelab.ui.resetLabel
+import com.leftumbrella.aiusagelab.usage.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -56,11 +57,14 @@ class UsageWidget : AppWidgetProvider() {
                 app.accounts.load()
                 val state = app.accounts.state.value
                 publish(app, state)
-                if (manual == null || state.accounts.isEmpty() || state.accounts.any { it.refreshing }) return@launch
+                if (manual == null || state.accounts.none { it.canRefresh && !it.refreshing }) return@launch
                 val job = JobInfo.Builder(REFRESH_JOB, ComponentName(app, WidgetRefreshJob::class.java))
                     .setExtras(PersistableBundle().apply { putBoolean(MANUAL, manual) })
-                if (manual) job.setOverrideDeadline(0)
-                else job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                if (manual || state.accounts.any { it.platform == Platform.ANTIGRAVITY && it.canRefresh }) {
+                    job.setOverrideDeadline(0)
+                } else {
+                    job.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                }
                 app.getSystemService(JobScheduler::class.java).schedule(job.build())
             } finally {
                 pending.finish()
@@ -90,6 +94,7 @@ class UsageWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_empty, activity)
                 setOnClickPendingIntent(R.id.widget_refresh, request)
                 val empty = state.accounts.isEmpty()
+                setViewVisibility(R.id.widget_refresh, if (state.accounts.any { it.canRefresh }) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_empty, if (empty) View.VISIBLE else View.GONE)
                 setViewVisibility(R.id.widget_accounts, if (empty) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_empty, context.getString(
@@ -111,17 +116,20 @@ class UsageWidget : AppWidgetProvider() {
                 setImageViewResource(R.id.widget_platform, account.platform.icon)
                 setContentDescription(R.id.widget_platform, account.platform.title)
                 setTextViewText(R.id.widget_name, account.name)
-                val status = when {
-                    account.refreshing -> "刷新中"
-                    account.updatedAt != null -> updateTime(account.updatedAt)
-                    else -> "尚未同步"
-                }
-                setTextViewText(R.id.widget_updated, status)
+                setTextViewText(R.id.widget_updated, account.status(compact = true))
                 val error = account.issue?.message?.substringBefore('，')?.takeUnless { account.refreshing }
                 setViewVisibility(R.id.widget_error, if (error == null) View.GONE else View.VISIBLE)
                 setTextViewText(R.id.widget_error, error)
                 removeAllViews(R.id.widget_meters)
+                var previous: String? = null
                 account.usage?.windows?.forEach { window ->
+                    val group = window.modelGroup
+                    if (group != null && group != previous) {
+                        val heading = RemoteViews(context.packageName, R.layout.widget_group)
+                        heading.setTextViewText(R.id.widget_group, group)
+                        addView(R.id.widget_meters, heading)
+                    }
+                    previous = group
                     val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {
                         setTextViewText(R.id.widget_period, window.period)
                         setTextViewText(R.id.widget_percent, window.balance)
