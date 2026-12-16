@@ -20,7 +20,8 @@ import com.leftumbrella.aiusagelab.accounts.Dashboard
 import com.leftumbrella.aiusagelab.ui.updateTime
 import com.leftumbrella.aiusagelab.ui.icon
 import com.leftumbrella.aiusagelab.ui.message
-import com.leftumbrella.aiusagelab.ui.percent
+import com.leftumbrella.aiusagelab.ui.balance
+import com.leftumbrella.aiusagelab.ui.isLow
 import com.leftumbrella.aiusagelab.ui.period
 import com.leftumbrella.aiusagelab.ui.resetLabel
 import kotlinx.coroutines.Dispatchers
@@ -123,10 +124,12 @@ class UsageWidget : AppWidgetProvider() {
                 account.usage?.windows?.forEach { window ->
                     val meter = RemoteViews(context.packageName, R.layout.widget_meter).apply {
                         setTextViewText(R.id.widget_period, window.period)
-                        setTextViewText(R.id.widget_percent, window.percent)
-                        setProgressBar(R.id.widget_progress, 1000, (window.remainingPercent * 10).toInt(), false)
+                        setTextViewText(R.id.widget_percent, window.balance)
+                        val percent = window.remainingPercent
+                        setViewVisibility(R.id.widget_progress, if (percent == null) View.INVISIBLE else View.VISIBLE)
+                        if (percent != null) setProgressBar(R.id.widget_progress, 1000, (percent * 10).toInt(), false)
                         setTextColor(R.id.widget_percent, context.getColor(
-                            if (window.remainingPercent <= 10) R.color.widget_error else R.color.widget_accent,
+                            if (window.isLow) R.color.widget_error else R.color.widget_accent,
                         ))
                         setViewVisibility(R.id.widget_reset, if (wide) View.VISIBLE else View.GONE)
                         setTextViewText(R.id.widget_reset, window.resetLabel())

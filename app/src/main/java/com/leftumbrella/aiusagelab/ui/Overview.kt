@@ -216,7 +216,7 @@ private fun AccountRow(account: Account, edit: () -> Unit, refresh: () -> Unit) 
 @Composable
 private fun QuotaMeter(window: QuotaWindow, accent: Color) {
     val colors = MaterialTheme.colorScheme
-    val tint = if (window.remainingPercent <= 10) colors.error else accent
+    val tint = if (window.isLow) colors.error else accent
     Row(
         Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -227,12 +227,14 @@ private fun QuotaMeter(window: QuotaWindow, accent: Color) {
             fontSize = 13.sp, color = colors.onSurfaceVariant,
         )
         Text(
-            window.percent, Modifier.widthIn(min = 78.dp).padding(start = 8.dp),
+            window.balance, Modifier.widthIn(min = 78.dp).padding(start = 8.dp),
             color = tint, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold,
             fontSize = 23.sp, style = TextStyle(fontFeatureSettings = "tnum"),
         )
     }
-    Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(colors.surfaceContainer)) {
-        Box(Modifier.fillMaxHeight().fillMaxWidth((window.remainingPercent / 100).toFloat()).background(tint, CircleShape))
+    window.remainingPercent?.let { percent ->
+        Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(colors.surfaceContainer)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth((percent / 100).toFloat()).background(tint, CircleShape))
+        }
     }
 }

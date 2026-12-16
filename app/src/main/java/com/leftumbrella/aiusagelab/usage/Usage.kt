@@ -16,8 +16,11 @@ enum class Platform(val title: String) {
 @Serializable
 data class QuotaWindow(
     val durationSeconds: Long?,
-    val remainingPercent: Double,
+    val remainingPercent: Double?,
     val resetEpochSeconds: Long?,
+    val modelGroup: String? = null,
+    val remainingCount: Long? = null,
+    val periodName: String? = null,
 )
 
 @Serializable

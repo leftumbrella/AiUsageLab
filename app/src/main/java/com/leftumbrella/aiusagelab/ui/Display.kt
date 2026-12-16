@@ -21,7 +21,7 @@ internal val Issue.message: String
 
 internal val QuotaWindow.period: String
     get() = when (val seconds = durationSeconds) {
-        null -> "当前周期"
+        null -> periodName ?: "当前周期"
         604_800L -> "每周"
         else -> when {
             seconds % 86_400 == 0L -> "${seconds / 86_400} 天"
@@ -31,13 +31,18 @@ internal val QuotaWindow.period: String
         }
     }
 
-internal val QuotaWindow.percent: String
-    get() = when {
-        remainingPercent == 0.0 -> "0%"
-        remainingPercent < 1 -> "<1%"
-        remainingPercent > 99 && remainingPercent < 100 -> ">99%"
-        else -> "${remainingPercent.roundToInt()}%"
+internal val QuotaWindow.balance: String
+    get() {
+        val percent = remainingPercent ?: return remainingCount?.let { "$it 次" } ?: "—"
+        return when {
+            percent == 0.0 -> "0%"
+            percent < 1 -> "<1%"
+            percent > 99 && percent < 100 -> ">99%"
+            else -> "${percent.roundToInt()}%"
+        }
     }
+
+internal val QuotaWindow.isLow get() = remainingPercent?.let { it <= 10 } ?: (remainingCount == 0L)
 
 private val dateTime = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.CHINA)
 private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
